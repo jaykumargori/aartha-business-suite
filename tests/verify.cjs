@@ -20,6 +20,9 @@ const targets = {
       );
     }
   },
+  installed() {
+    desktop(process.env.AARTHA_TEST_ASAR);
+  },
   mac() {
     desktop("dist/mac-arm64/AARTHA.app/Contents/Resources/app.asar");
   },
@@ -41,7 +44,7 @@ function desktop(file) {
 }
 for (const target of process.argv.length > 2
   ? process.argv.slice(2)
-  : Object.keys(targets)) {
+  : ["chrome", "mac", "windows"]) {
   targets[target]();
   console.log(
     target,

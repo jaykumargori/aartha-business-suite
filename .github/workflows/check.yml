@@ -39,3 +39,22 @@ jobs:
       - run: npm run test:native
       - run: npm run build:${{ matrix.target }}
       - run: npm run verify -- ${{ matrix.target }}
+      - name: Check Windows installation in the disposable runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path 'dist' -Filter 'AARTHA Setup *.exe' | Select-Object -First 1
+          $destination = Join-Path $env:RUNNER_TEMP "AarthaInstall"
+          $result = Start-Process -FilePath $installer.FullName -ArgumentList "/S", "/D=$destination" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer failed with exit code $($result.ExitCode)" }
+          $env:AARTHA_TEST_ASAR = Join-Path $destination 'resources/app.asar'
+          node tests/verify.cjs installed
+      - name: Check application inside the mounted Mac image
+        if: runner.os == 'macOS'
+        run: |
+          mount="$RUNNER_TEMP/aartha-mounted"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/*-arm64.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --deep --strict "$mount/AARTHA.app"
+          AARTHA_TEST_ASAR="$mount/AARTHA.app/Contents/Resources/app.asar" node tests/verify.cjs installed
