@@ -112,6 +112,13 @@ const Vault = (() => {
     return disk;
   }
   async function locked(h, work) {
+    // Web Locks also serialize initial marker creation between extension tabs.
+    const attempt = () => withMarker(h, work);
+    if (navigator.locks?.request)
+      return navigator.locks.request("aartha-folder-write", attempt);
+    return attempt();
+  }
+  async function withMarker(h, work) {
     const token = crypto.randomUUID();
     const busy =
       "Workspace locked. Wait for the other save or close other applications. If a crash left a lock, check the recovery guide.";
@@ -195,7 +202,17 @@ const Vault = (() => {
       }
     }
     const seen = new Map();
-    let guard;
+    let guard,
+      uncertain = false,
+      changed = false;
+    async function assertCurrent() {
+      if (uncertain)
+        throw Error(
+          "A previous disk write was interrupted. Reopen the workspace and verify its records before continuing.",
+        );
+      for (const [name, content] of seen)
+        if ((await raw(h, name)) !== content) throw Error(conflict);
+    }
     async function check(name) {
       if (!guard) throw Error("Workspace write requires a lock.");
       await guard();
@@ -206,8 +223,18 @@ const Vault = (() => {
       return locked(h, async (verify) => {
         guard = verify;
         try {
-          for (const name of seen.keys()) await check(name);
+          changed = false;
+          await assertCurrent();
           return await fn();
+        } catch (e) {
+          if (changed) {
+            uncertain = true;
+            throw Error(
+              "An interrupted save may have changed files. Reopen and verify the workspace. " +
+                e.message,
+            );
+          }
+          throw e;
         } finally {
           guard = null;
         }
@@ -219,6 +246,7 @@ const Vault = (() => {
     async function commit(name, text) {
       const encrypted = await seal(name, text);
       await check(name);
+      changed = true;
       await write(h, name, encrypted);
       seen.set(name, encrypted);
     }
@@ -280,7 +308,7 @@ const Vault = (() => {
     }
     return {
       name: h.name,
-      original: h,
+      assertCurrent,
       transaction,
       seal,
       unseal,
@@ -350,7 +378,52 @@ const Vault = (() => {
         ids.add(Number(r.id));
       }
     }
+    if (
+      !s.users.some(
+        (u) =>
+          u.active !== 0 &&
+          ["owner", "admin"].includes(String(u.role).toLowerCase()) &&
+          u.password_hash &&
+          u.salt,
+      )
+    )
+      throw Error("Workspace needs an active administrator login.");
+    if (s.commit_history !== undefined && !Array.isArray(s.commit_history))
+      throw Error("Invalid audit history.");
+    for (const [table, field, party, link] of [
+      ["sales", "invoice_no", "customers", "customer_id"],
+      ["purchases", "bill_no", "vendors", "vendor_id"],
+    ]) {
+      const refs = new Set(),
+        parties = new Set(s[party].map((p) => Number(p.id)));
+      for (const bill of s[table]) {
+        const ref = String(bill[field] || "")
+          .trim()
+          .toLowerCase();
+        if (!ref || refs.has(ref))
+          throw Error("Missing or duplicate bill number in " + table);
+        refs.add(ref);
+        if (!parties.has(Number(bill[link])))
+          throw Error("Missing party for bill " + ref);
+        const paise = (v) => {
+          if (
+            typeof v !== "number" ||
+            !Number.isSafeInteger(Math.round(v * 100))
+          )
+            throw Error("Invalid amount on bill " + ref);
+          return Math.round(v * 100);
+        };
+        if (
+          paise(bill.subtotal) +
+            paise(bill.tax) +
+            paise(bill.other_adjustment ?? 0) !==
+          paise(bill.total)
+        )
+          throw Error("Bill total does not reconcile for " + ref);
+      }
+    }
     const accounts = new Set(s.accounts.map((a) => Number(a.id)));
+    const counts = new Map();
     const sums = new Map(s.journal_entries.map((r) => [Number(r.id), 0]));
     for (const line of s.journal_lines) {
       const id = Number(line.entry_id);
@@ -367,10 +440,14 @@ const Vault = (() => {
         return Math.round(x * 100);
       });
       if (d && c) throw Error("Journal line has both debit and credit.");
-      sums.set(id, sums.get(id) + d - c);
+      counts.set(id, (counts.get(id) || 0) + 1);
+      const sum = sums.get(id) + d - c;
+      if (!Number.isSafeInteger(sum))
+        throw Error("Journal amount out of range.");
+      sums.set(id, sum);
     }
     for (const [id, sum] of sums)
-      if (sum !== 0)
+      if (sum !== 0 || counts.get(id) === 1)
         throw Error(
           "Unbalanced journal " + id + ". Check the original records.",
         );

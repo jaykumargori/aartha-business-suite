@@ -28,11 +28,23 @@ app.once("browser-window-created", (_, win) => {
     await pending
     const owner={username:'owner',password:crypto.randomUUID(),company_name:'Disposable native test'}
     await db.api('/api/setup','POST',owner)
+    const timer=window.setInterval
+    let periodic
+    window.setInterval=(cb,ms,...rest)=>{
+      if(ms===900000)periodic=cb
+      return timer(cb,ms,...rest)
+    }
     await loadApp()
+    window.setInterval=timer
     if(document.querySelector('#appShell').classList.contains('hidden'))throw Error('Dashboard failed')
     await db.api('/api/customers','POST',{name:'Native customer'})
-    const point=await db.saveRecoverySnapshot('native-test',true)
-    const automatic=await db.writeAutomaticBackupToFolder()
+    await periodic()
+    const [point]=await db.getRecoverySnapshots()
+    const automatic=(await db.api('/api/integrity')).lastBackup
+    if(!point||point.reason!=='periodic'||!automatic?.saved)throw Error('Scheduled checkpoint failed')
+    await openIntegrity()
+    if(!document.getElementById('modalRoot').textContent.includes('POST /api/customers'))throw Error('Missing customer audit')
+    closeModal()
     await db.api('/api/customers','POST',{name:'Temporary addition'})
     await db.restoreRecoverySnapshot(point.id)
     await db.api('/api/login','POST',owner)

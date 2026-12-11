@@ -387,7 +387,7 @@ function exportCsv(tableName){window.AARTHA_DB.csvExport(tableName)}
 async function importCsv(){const f=$('#csvFile').files[0];if(!f)return toast('Choose a CSV file first.',true);const b64=await fileBase64(f);try{const r=await api('/api/import-csv','POST',{kind:$('#csvKind').value,file_base64:b64});await loadApp();toast(`${r.imported} master records imported.${r.errors.length?' '+r.errors.length+' row errors (check browser console).':''}`);if(r.errors.length)console.warn('CSV import row errors',r.errors)}catch(e){toast(e.message,true)}}
 function fileBase64(file){return new Promise((resolve,reject)=>{const rd=new FileReader();rd.onload=()=>resolve(String(rd.result).split(',')[1]);rd.onerror=reject;rd.readAsDataURL(file)})}
 async function restoreBackup(){const f=$('#restoreFile').files[0];if(!f)return toast('Choose an AARTHA backup file first.',true);if(!confirm('Restore will replace the current AARTHA database. A safety backup will be created first. Continue?'))return;try{const b64=await fileBase64(f);await api('/api/restore','POST',{file_base64:b64});S.boot=null;await bootAuth();toast('AARTHA database restored successfully.')}catch(e){toast(e.message,true)}}
-async function changeDataFolder(){try{const r=await window.AARTHA_DB.chooseFolder();await loadApp();toast('AARTHA data folder selected: '+r.data_folder)}catch(e){toast(e.message,true)}}
+async function changeDataFolder(){try{const r=await window.AARTHA_DB.chooseFolder();S.boot=null;await bootAuth();toast('AARTHA data folder selected: '+r.data_folder)}catch(e){toast(e.message,true)}}
 async function openDataFolder(){toast('Use “Change database folder” to open or re-authorise the selected AARTHA data folder. AARTHA requires you to select the folder; the database file remains on your computer.')}
 
 let aarthaRecoveryStarted=false;
@@ -420,7 +420,14 @@ async function logout(){
  if(!S.boot)return;
  const buttons=[$('#logoutBtn'),$('#topLogoutBtn')].filter(Boolean);
  buttons.forEach(b=>{b.disabled=true;b.setAttribute('aria-busy','true')});
- try{const snap=await window.AARTHA_DB?.saveRecoverySnapshot('logout',true);if(snap?.id)console.info('AARTHA logout recovery point saved:',snap.id);const folderFile=await window.AARTHA_DB?.writeAutomaticBackupToFolder?.();if(folderFile?.saved)console.info('AARTHA logout backup file saved:',folderFile.name);else{const downloaded=await window.AARTHA_DB?.createBackupFile?.();console.info('AARTHA logout backup exported:',downloaded||'internal recovery point retained')}}catch(e){console.error('AARTHA logout recovery snapshot failed:',e);if(!confirm('AARTHA could not create an automatic recovery point. Continue logging out? Create a manual backup first if possible.')){buttons.forEach(b=>{b.disabled=false;b.removeAttribute('aria-busy')});return}}
+ const db=window.AARTHA_DB
+ const results=await Promise.allSettled([db.writeAutomaticBackupToFolder(),db.saveRecoverySnapshot('logout',true)])
+ if(results.some(r=>r.status==='rejected'||r.value?.saved===false)){
+  if(!confirm('A backup or recovery snapshot could not be verified. Continue signing out?')){
+   buttons.forEach(b=>{b.disabled=false;b.removeAttribute('aria-busy')})
+   return
+  }
+ }
  try{await api('/api/logout','POST',{})}catch(e){console.warn('AARTHA sign-out request failed; clearing this tab session locally.',e)}
  try{sessionStorage.removeItem('aartha-session')}catch{}
  closeModal();S.boot=null;S.page='dashboard';
@@ -438,7 +445,7 @@ if(typeof BroadcastChannel!=='undefined'){
  const aarthaLiveChannel=new BroadcastChannel('aartha-workspace-live-v1');
  aarthaLiveChannel.addEventListener('message',async event=>{
   if(event.data?.type!=='workspace-updated'||event.data?.source===window.AARTHA_DB?.clientId||!S.boot)return;
-  clearTimeout(aarthaRefreshTimer);aarthaRefreshTimer=setTimeout(async()=>{try{await window.AARTHA_DB.refresh();await loadApp();const el=$('.local-indicator');if(el)el.innerHTML='<i></i> Live · this computer';}catch(e){console.warn('AARTHA live refresh failed:',e)}},120);
+  clearTimeout(aarthaRefreshTimer);aarthaRefreshTimer=setTimeout(async()=>{try{await window.AARTHA_DB.refresh();await loadApp();const el=$('.local-indicator');if(el)el.innerHTML='<i></i> Live · this computer';}catch(e){const el=$('.local-indicator');if(el)el.textContent='Reopen workspace';toast(e.message,true)}},120);
  });
 }
 async function init(){await bootAuth()}

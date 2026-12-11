@@ -8,6 +8,7 @@ const src = (name) => fs.readFileSync(name, "utf8");
 let dir,
   chromeHandle,
   passphrase,
+  corruptRead = false,
   failSafety = false;
 async function start(chrome = false, password = passphrase) {
   const handlers = {},
@@ -41,7 +42,15 @@ async function start(chrome = false, password = passphrase) {
           args[2] !== undefined
         )
           throw Error("Simulated disk full");
-        return handlers[k]({ senderFrame: frame }, ...args);
+        const result = handlers[k]({ senderFrame: frame }, ...args);
+        if (
+          corruptRead &&
+          k === "record" &&
+          args[1]?.startsWith("AARTHA_Safety_") &&
+          args[2] === undefined
+        )
+          return result.then((text) => (text === null ? null : "truncated"));
+        return result;
       },
     },
     contextBridge: { exposeInMainWorld: (k, v) => (window[k] = v) },
@@ -120,7 +129,12 @@ async function start(chrome = false, password = passphrase) {
         if (!create && !fs.existsSync(file))
           throw new DOMException("missing", "NotFoundError");
         return {
-          getFile: async () => new Blob([fs.readFileSync(file)]),
+          getFile: async () =>
+            new Blob([
+              corruptRead && name.startsWith("AARTHA_Safety_")
+                ? "truncated"
+                : fs.readFileSync(file),
+            ]),
           createWritable: async () => ({
             write: async (data) =>
               fs.writeFileSync(
@@ -205,6 +219,12 @@ async function check(chrome, demo) {
     restore(Buffer.from(JSON.stringify(damaged))),
     /damaged/,
   );
+  const badInvoice = structuredClone(db.getState());
+  badInvoice.sales[0].total += 1;
+  await assert.rejects(
+    restore(Buffer.from(JSON.stringify(badInvoice))),
+    /Bill total/,
+  );
   const badJournal = structuredClone(db.getState());
   badJournal.journal_lines[0].debit += 0.01;
   await assert.rejects(
@@ -236,6 +256,14 @@ async function check(chrome, demo) {
   }
   assert.equal(live(), saved);
   assert.equal(db.getState().customers.length, 2);
+  corruptRead = true;
+  try {
+    await assert.rejects(restore(backup), /Disk verification failed/);
+  } finally {
+    corruptRead = false;
+  }
+  assert.equal(live(), saved);
+  assert.equal(db.getState().customers.length, 2);
   await db.api("/api/restore", "POST", {
     file_base64: backup.toString("base64"),
   });
@@ -261,6 +289,10 @@ async function check(chrome, demo) {
     await other.api("/api/login", "POST", user);
     await db.api("/api/customers", "POST", { name: "Winning write" });
     const committed = live();
+    await assert.rejects(
+      other.writeAutomaticBackupToFolder(),
+      /changed elsewhere/,
+    );
     await assert.rejects(
       other.api("/api/customers", "POST", { name: "Stale write" }),
       /changed elsewhere/,
