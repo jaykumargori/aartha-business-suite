@@ -5,8 +5,11 @@ const fs = require("fs"),
 
 const os = require("node:os");
 const src = (name) => fs.readFileSync(name, "utf8");
-let dir, chromeHandle;
-async function start(chrome = false) {
+let dir,
+  chromeHandle,
+  passphrase,
+  failSafety = false;
+async function start(chrome = false, password = passphrase) {
   const handlers = {},
     frame = {},
     window = {},
@@ -30,7 +33,16 @@ async function start(chrome = false) {
     },
     ipcMain: { handle: (key, f) => (handlers[key] = f) },
     ipcRenderer: {
-      invoke: (k, ...args) => handlers[k]({ senderFrame: frame }, ...args),
+      invoke: (k, ...args) => {
+        if (
+          failSafety &&
+          k === "record" &&
+          args[1]?.startsWith("AARTHA_Safety_") &&
+          args[2] !== undefined
+        )
+          throw Error("Simulated disk full");
+        return handlers[k]({ senderFrame: frame }, ...args);
+      },
     },
     contextBridge: { exposeInMainWorld: (k, v) => (window[k] = v) },
   };
@@ -77,6 +89,8 @@ async function start(chrome = false) {
     TextEncoder,
     TextDecoder,
     crypto,
+    btoa,
+    ask: async () => password,
     atob,
     Blob,
     Response,
@@ -97,9 +111,12 @@ async function start(chrome = false) {
   if (chrome)
     window.showDirectoryPicker = async () => ({
       name: "mock Chrome folder",
+      removeEntry: async (name) => fs.unlinkSync(path.join(dir, name)),
       queryPermission: async () => "granted",
       async getFileHandle(name, { create = false } = {}) {
         const file = path.join(dir, name);
+        if (failSafety && create && name.startsWith("AARTHA_Safety_"))
+          throw Error("Simulated disk full");
         if (!create && !fs.existsSync(file))
           throw new DOMException("missing", "NotFoundError");
         return {
@@ -120,6 +137,11 @@ async function start(chrome = false) {
   const files = chrome
     ? []
     : ["platforms/desktop/main.js", "platforms/desktop/preload.js"];
+  vm.runInContext(
+    src("src/vault.js") +
+      ";const openVault=Vault.open;Vault.open=h=>openVault(h,ask)",
+    ctx,
+  );
   for (const name of [...files, "src/folder.js", "src/browser-db.js"]) {
     vm.runInContext(
       name === "src/folder.js" ? src(name) : "{" + src(name) + "}",
@@ -134,6 +156,7 @@ async function start(chrome = false) {
 }
 async function check(chrome, demo) {
   chromeHandle = null;
+  passphrase = crypto.randomUUID();
   let db = await start(chrome);
   const user = {
     username: "demo",
@@ -147,13 +170,72 @@ async function check(chrome, demo) {
     user.company_name,
   );
   await require("../demo/seed.cjs")(db);
+  const before = fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8");
+  const revision = db.getState().revision;
   const file = await db.createBackupFile();
+  assert.equal(db.getState().revision, revision);
+  assert.equal(
+    fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8"),
+    before,
+  );
+  for (const name of fs.readdirSync(dir)) {
+    const content = fs.readFileSync(path.join(dir, name), "utf8");
+    for (const text of [
+      user.company_name,
+      passphrase,
+      user.password,
+      "Demo Customer A",
+    ])
+      assert(!content.includes(text), name);
+  }
   const backup = fs.readFileSync(path.join(dir, file.split(" ")[0]));
   await db.api("/api/logout", "POST");
   db = await start(chrome);
   await db.api("/api/login", "POST", user);
   assert.equal((await db.api("/api/bootstrap")).data.customers.length, 1);
   await db.api("/api/customers", "POST", { name: "Temporary" });
+  const live = () =>
+    fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8");
+  const saved = live();
+  const restore = (bytes) =>
+    db.api("/api/restore", "POST", { file_base64: bytes.toString("base64") });
+  const damaged = JSON.parse(backup);
+  damaged.data = (damaged.data[0] === "X" ? "Y" : "X") + damaged.data.slice(1);
+  await assert.rejects(
+    restore(Buffer.from(JSON.stringify(damaged))),
+    /damaged/,
+  );
+  const badJournal = structuredClone(db.getState());
+  badJournal.journal_lines[0].debit += 0.01;
+  await assert.rejects(
+    restore(Buffer.from(JSON.stringify(badJournal))),
+    /journal/i,
+  );
+  assert.equal(live(), saved);
+  const lock = path.join(dir, "AARTHA_LOCK.json");
+  fs.writeFileSync(lock, "other-session");
+  await assert.rejects(
+    db.api("/api/customers", "POST", { name: "Rejected" }),
+    /locked/,
+  );
+  assert.equal(fs.readFileSync(lock, "utf8"), "other-session");
+  fs.unlinkSync(lock);
+  const reset = {
+    confirmation: "RESET",
+    backup_confirmed: true,
+    password: user.password,
+  };
+  await db.api("/api/factory-reset/backup", "POST");
+  failSafety = true;
+  try {
+    await assert.rejects(restore(backup), /disk full/);
+    for (const route of ["/api/factory-reset", "/api/complete-reset"])
+      await assert.rejects(db.api(route, "POST", reset), /disk full/);
+  } finally {
+    failSafety = false;
+  }
+  assert.equal(live(), saved);
+  assert.equal(db.getState().customers.length, 2);
   await db.api("/api/restore", "POST", {
     file_base64: backup.toString("base64"),
   });
@@ -161,6 +243,83 @@ async function check(chrome, demo) {
   assert.equal((await db.api("/api/bootstrap")).data.customers.length, 1);
 
   assert.equal((await db.api("/api/bootstrap")).data.products.length, 3);
+  const safety = fs
+    .readdirSync(dir)
+    .find((name) => name.startsWith("AARTHA_Safety_"));
+  assert.equal(
+    (await db.parseBackupBytes(fs.readFileSync(path.join(dir, safety))))
+      .customers.length,
+    2,
+  );
+  const report = await db.api("/api/integrity");
+  assert(report.history.some((r) => r.operation === "POST /api/sales"));
+  assert(report.history.some((r) => r.operation === "POST /api/restore"));
+  assert(report.journals > 0);
+  if (!demo) {
+    await assert.rejects(start(chrome, crypto.randomUUID()), /passphrase/);
+    const other = await start(chrome);
+    await other.api("/api/login", "POST", user);
+    await db.api("/api/customers", "POST", { name: "Winning write" });
+    const committed = live();
+    await assert.rejects(
+      other.api("/api/customers", "POST", { name: "Stale write" }),
+      /changed elsewhere/,
+    );
+    assert.equal(live(), committed);
+    const auto = await db.writeAutomaticBackupToFolder();
+    assert.equal(
+      (await db.parseBackupBytes(fs.readFileSync(path.join(dir, auto.name))))
+        .customers.length,
+      2,
+    );
+    for (const route of ["/api/factory-reset", "/api/complete-reset"]) {
+      await db.api("/api/factory-reset/backup", "POST");
+      await db.api(route, "POST", reset);
+      assert.equal(db.getState().customers.length, 0);
+      await restore(backup);
+      await db.api("/api/login", "POST", user);
+    }
+    const original = structuredClone(db.getState());
+    await db.api("/api/companies", "POST", { name: "Second Company" });
+    assert.equal(db.getState().customers.length, 0);
+    await db.api("/api/companies/switch", "POST", { company_id: "company-1" });
+    assert.equal(db.getState().customers.length, 1);
+    const legacy = path.join(dir, "legacy");
+    fs.mkdirSync(legacy);
+    const parent = dir;
+    dir = legacy;
+    chromeHandle = null;
+    try {
+      fs.writeFileSync(
+        path.join(dir, "AARTHA_DATA.json"),
+        JSON.stringify(original),
+      );
+      const upgraded = await start(chrome);
+      await upgraded.chooseFolder();
+      await upgraded.api("/api/login", "POST", user);
+      assert.equal(upgraded.getState().products.length, 3);
+      assert.equal(JSON.parse(live()).format, "aartha-vault-v1");
+      const first = fs
+        .readdirSync(dir)
+        .find((f) => f.startsWith("AARTHA_Backup_"));
+      assert.equal(
+        (
+          await upgraded.parseBackupBytes(
+            fs.readFileSync(path.join(dir, first)),
+          )
+        ).products.length,
+        3,
+      );
+      await upgraded.api("/api/restore", "POST", {
+        file_base64: backup.toString("base64"),
+      });
+    } finally {
+      dir = parent;
+    }
+    console.log(
+      "PASS encryption, corruption rejection, journal checks, failed safety writes, audit, contention, resets, multiple companies and migration",
+    );
+  }
   if (demo) {
     fs.mkdirSync("dist", { recursive: true });
     const out = fs.mkdtempSync("dist/demo-");
@@ -174,6 +333,8 @@ async function check(chrome, demo) {
       "Login:",
       user.username,
       user.password,
+      "Workspace passphrase",
+      passphrase,
     );
   }
   console.log(

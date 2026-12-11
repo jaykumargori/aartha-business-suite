@@ -83,16 +83,37 @@ else
       folder = { dir, id: randomUUID() };
       return { id: folder.id, name: path.basename(dir) };
     });
+    guarded("lock", async (id, token, acquire) => {
+      if (!folder || folder.id !== id || !/^[a-f0-9-]{36}$/.test(token))
+        throw Error("Invalid lock");
+      const file = path.join(folder.dir, "AARTHA_LOCK.json");
+      if (acquire) {
+        try {
+          await fs.writeFile(file, token, {
+            flag: "wx",
+            mode: 0o600,
+            flush: true,
+          });
+          return true;
+        } catch (e) {
+          if (e.code === "EEXIST") return false;
+          throw e;
+        }
+      }
+      if ((await fs.readFile(file, "utf8")) === token) await fs.unlink(file);
+    });
     guarded("record", async (id, name, data) => {
       if (
         !folder ||
         folder.id !== id ||
         typeof name !== "string" ||
-        !/^AARTHA_(?:(?:DATA|COMPANIES|LICENSE|COMPANY_[a-zA-Z0-9_-]+)\.json|(?:Auto|Backup)_[0-9TZ-]+\.aartha(?:\.gz)?)$/.test(
+        !/^AARTHA_(?:(?:DATA|COMPANIES|LICENSE|VAULT|LOCK|COMPANY_[a-zA-Z0-9_-]+)\.json|(?:Auto|Backup|Safety)_[0-9TZ-]+\.aartha(?:\.gz)?)$/.test(
           name,
         )
       )
         throw Error("Invalid workspace file");
+      if (name === "AARTHA_LOCK.json" && data !== undefined)
+        throw Error("Use lock handler");
       const target = path.join(folder.dir, name);
       const stat = await fs.lstat(target).catch((e) => {
         if (e.code !== "ENOENT") throw e;
@@ -100,7 +121,7 @@ else
       if (stat && !stat.isFile()) throw Error("Expected a regular file");
       if (data === undefined) return stat ? fs.readFile(target, "utf8") : null;
       const tmp = target + "." + randomUUID() + ".tmp";
-      await fs.writeFile(tmp, data, { flag: "wx", mode: 0o600 });
+      await fs.writeFile(tmp, data, { flag: "wx", mode: 0o600, flush: true });
       await fs.rename(tmp, target);
     });
     Menu.setApplicationMenu(

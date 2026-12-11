@@ -227,3 +227,9 @@
   .settings-company-panel .settings-license-actions .btn{width:100%}
   .settings-license-panel{padding:16px}
 }
+.vault-dialog{max-width:min(440px,92vw);padding:26px;border:0;border-radius:18px;color:#14243a;box-shadow:0 24px 80px #14243a44}
+.vault-dialog::backdrop{background:#14243ab5}
+.vault-dialog p{line-height:1.55;font-size:14px;color:#46566a}
+.vault-dialog input{display:block;width:100%;padding:10px;border:1px solid #9eaebe;border-radius:7px;margin:6px 0 15px}
+.vault-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.vault-dialog [role=alert]{color:#ab3528}

@@ -17,3 +17,25 @@ jobs:
       - run: npm test
       - run: npm run build:extension
       - run: npm run verify -- chrome
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: mac
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:native
+      - run: npm run build:${{ matrix.target }}
+      - run: npm run verify -- ${{ matrix.target }}

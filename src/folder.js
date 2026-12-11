@@ -3,6 +3,8 @@ async function desktopFolder(pick) {
   if (!chosen) return null;
   return {
     name: chosen.name,
+    acquire: (token) => desktop.lock(chosen.id, token, true),
+    release: (token) => desktop.lock(chosen.id, token, false),
     queryPermission: async () => "granted",
     async getFileHandle(name) {
       const read = async () => {

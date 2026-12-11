@@ -1,13 +1,13 @@
 {
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "adm-zip": "^0.6.1",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
-    "prettier": "^3.10.2",
-    "@electron/asar": "3.4.1"
+    "prettier": "^3.10.2"
   },
   "name": "aartha-offline",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "main": "platforms/desktop/main.js",
   "description": "AARTHA Business Suite Offline",
   "author": "AARTHA",
@@ -18,7 +18,8 @@
     "build:mac": "electron-builder --mac dir --arm64 && node scripts/dmg.cjs",
     "build:windows": "electron-builder --win nsis --x64",
     "build:demo": "node tests/check.cjs --demo",
-    "verify": "node tests/verify.cjs"
+    "verify": "node tests/verify.cjs",
+    "test:native": "node tests/run-native.cjs"
   },
   "build": {
     "productName": "AARTHA",
