@@ -1,0 +1,191 @@
+AARTHA v1.2.6 — Settings UI hotfix
+- Added company logo, payment QR, bank/UPI details, invoice paper size and footer fields to the active Settings page override in accounting-extension.js.
+- Retained existing companyForm save handler and invoice print renderer.
+
+AARTHA v1.2.5 — Fixed Sales/Purchase Edit routing. accounting-extension.js had overridden the core editor with a two-argument function, discarding editId and always rendering a new bill. Edit now hydrates the selected existing record and saves through the PUT update endpoint with correction reason and audit trail.
+
+AARTHA v1.2.4 — Company invoice branding and payment details
+- Added company logo upload for printed sales invoices.
+- Added payment QR image upload for customer scan-to-pay.
+- Added bank account holder, bank name, account number, IFSC, branch and UPI ID fields.
+- Added A4/A5 print paper selection and editable invoice footer.
+- Company invoice assets are stored in the active company profile and preserved when settings are saved.
+- Logo and QR uploads accept PNG/JPG/WebP up to 1 MB each.
+- Existing sales/purchase data, license flow, database architecture and backup system are unchanged.
+
+AARTHA v1.2.3
+- Fixed malformed Edit button HTML in Sales and Purchase registers.
+- Edit actions now pass numeric record IDs without nested quotes inside onclick attributes.
+- Root cause of the v1.2.2 Unsupported AARTHA event action error documented in EDIT_BUTTON_HOTFIX_v1.2.3.txt.
+- No database schema or licence behavior changes.
+- Interactive Chrome acceptance test remains required.
+
+AARTHA v1.2.0 — Controlled Sales & Purchase Bill Corrections
+- Added bill editing, payment-preserving recalculation, cancellation reversals and local audit snapshots.
+- Added cancelled-bill exclusion from active period totals.
+- See BILL_CORRECTIONS_v1.2.0.txt for safeguards and known limitations.
+
+AARTHA v1.1.0 — 2026-12-07
+- License activation now records each redeemed license ID in AARTHA_LICENSE.json.
+- A previously redeemed key cannot be activated again on that installation, including after Complete Reset.
+- The redemption history is retained when Complete Reset clears the current activation.
+- Settings shows a copyable Installation ID for sharing with AARTHA.
+- Customer activation remains a simple paste-key action; signed JSON import remains available as a fallback.
+- Added a simplified internal License Issuer: enter Installation ID, company name, edition and validity; generate and copy the key.
+- The internal issuer remains separate from the customer ZIP and must be kept private.
+
+AARTHA v1.0.9 — 2026-12-07
+- Added a 7-day offline trial, with its start date retained in the separate computer-side license file; Complete Reset does not restart the trial.
+- Added a simple pasteable signed AARTHA license key activation; JSON license import remains available.
+- Added Company Manager in Settings: create multiple independent company workspaces and switch between them.
+- Each company has a separate JSON database file in the selected computer data folder; company registry is stored in AARTHA_COMPANIES.json.
+- Existing AARTHA_DATA.json is retained as the first company and is not renamed or overwritten during migration.
+- New companies start with a clean chart/default masters and copy the existing login accounts so the same administrator can sign in.
+- Added administrator-only Complete Reset & Re-activate: backs up the active company, clears its records and company profile, and removes the current installation license activation.
+- Complete reset preserves administrator/staff logins, installation identity, selected data folder and all other company databases.
+- Existing Clear Data / Fresh Start remains available to clear operational records while retaining current company identity and activation.
+
+AARTHA v1.0.7 — 2026-12-07
+- Added a clear, visible “Clear Data / Fresh Start” control in Settings.
+- Control is available only to the administrator account (the initial Owner account); staff, Manager and Accountant users cannot use it.
+- Enforced administrator authorization again inside the data API, not only in the interface.
+- Preserved safeguards: create and verify a full backup first, re-enter administrator password, type RESET exactly, and confirm the final warning.
+- Preserves company profile, administrator/staff logins, selected data folder, preferences and license record; clears operational business records and custom/imported masters.
+
+AARTHA OFFLINE LOCKED EDITION — CHANGELOG
+
+Version 1.0.6
+- Changed the selected computer folder from an optional mirror to the primary live data store. AARTHA_DATA.json is written before the secondary Chrome recovery cache on every successful save.
+- Setup and sign-in require the computer data folder to be selected and read/write permission to be available. If Chrome forgets the folder permission, the user can select the same folder again; the database remains on disk.
+- Added AARTHA_LICENSE.json as a separate computer-side license record file. Existing license/licence data in the workspace is mirrored there. If no commercial license record exists, the file explicitly says not-configured; this release does not create or validate activation keys.
+- Added safe migration from the v1.0.5 Chrome workspace: selecting an empty folder seeds it with the current workspace; selecting a folder with an existing AARTHA_DATA.json allows the operator to load that file or copy the current workspace.
+- On startup, AARTHA compares the computer file and Chrome cache timestamps so a newer cached workspace from the previous release is not silently replaced by an older folder copy. A malformed computer database is not overwritten automatically.
+- Kept the existing business modules, data schema, recovery snapshots, Tally import/export, service PDFs, visual design and extension-first workflow.
+- Limitation: the JSON database is for one active computer at a time. Do not concurrently open the same data file from multiple computers or network shares.
+
+AARTHA NEXT IT ONE-MONTH PILOT — CHANGELOG
+
+Version 1.0.5
+- Added compressed automatic recovery points in a separate IndexedDB vault; up to five recovery points retained. Snapshots are attempted periodically, when the tab becomes hidden, on logout and on pagehide/browser-close (best-effort).
+- Logout attempts a recovery snapshot and a verified backup file in the selected folder when its existing read/write permission is available. Otherwise the internal recovery point is retained for later download/restore.
+- Added Owner-only recovery-point restore from Settings, with a typed RESTORE confirmation and a pre-restore safety snapshot.
+- Expanded Service Centre job card fields with processor, RAM, storage, graphics, operating system and expected delivery time; details are stored on creation and editable during job updates.
+- Added a customer-facing multi-page A4 PDF job card with customer identity, device configuration, serial, condition, accessories, reported problem, diagnosis, technician, tentative completion time, estimate, advance and acknowledgement. It clearly says it is not a tax invoice.
+- Added WhatsApp sharing: direct PDF file share when Web Share supports files; otherwise download the PDF and open WhatsApp with a prepared message requiring manual attachment.
+- Segmented TallyPrime XML preview/import into accounting ledgers, parties, stock items, opening ledger balances, opening stock and voucher categories (Sales, Purchase, Expenses, Receipts, Payments, Bank/Contra, Other). Added per-category counts and existing date filters.
+- Added current Cash/Bank account balances based on opening balances and AARTHA-posted journal lines. Clarified that this is not a live external bank feed.
+- Added customer receivables and vendor payables ageing using saved due dates; invoices without due dates appear in a separate bucket and are not labelled overdue.
+- Preserved the approved logo, brand, dashboard, navigation, colour palette and Chrome extension workflow.
+
+AARTHA NEXT IT ONE-MONTH PILOT — CHANGELOG
+
+Version 1.0.4
+- Added Customer 360° and Vendor 360° profiles with party details, sales/purchase documents, item history, payments, balances, service jobs (customer), quotations, and inward/outward challans.
+- Added actions in party profiles to receive a customer payment or pay a vendor bill directly from an outstanding document, and shortcuts to create a sale, purchase or service job.
+- Expanded Service Centre job detail with diagnosis, work performed, device condition, accessories, technician, due date, approval status, estimates, activity history, print view and linked customer history.
+- Added service-part consumption from the job card. It reduces stock, updates serial status where tracked, writes a stock movement, adds the part to job history, and posts service-parts expense against inventory when cost is available.
+- Added reason-coded stock adjustments, stock movement history and serial tracking rules. Serial-controlled adjustments require a matching serial count; non-serial-tracked products reject serial entries; stock cannot be reduced below zero.
+- Added inventory valuation summary using recorded purchase cost.
+- Added Cash / Bank movement register from AARTHA-posted journal lines, with money-in, money-out and net movement summaries. This is an internal AARTHA register, not a bank feed or bank reconciliation.
+- Expanded same-workspace boot data and records for Customer/Vendor 360° and Cash/Bank movement views.
+- Preserved the approved AARTHA visual design, logo, colours, dashboard, navigation and Chrome extension format.
+
+AARTHA NEXT IT ONE-MONTH PILOT — CHANGELOG
+
+Version 1.0.3
+- Service Centre job cards now require customer name and customer mobile/contact number.
+- Selecting an existing customer fills saved name/contact details into the job card.
+- Creating a job card for a new customer automatically creates a Customer master and links it to the job.
+- Unique matching customer mobile numbers are linked safely; ambiguous matches are rejected for operator selection.
+- Service Centre register displays the customer contact number.
+- Added Universal Search in the top bar for customers, vendors, products/services, serials, sales/purchase, quotations, challans, service jobs, tasks, employees, policies, investments, loans, expenses, accounts, journals, payments and attendance.
+- Added Ctrl/Cmd+K focus, Escape to close, searchable result dropdown and record detail preview with module navigation.
+- Existing approved AARTHA design, logo, colour system and navigation preserved.
+
+AARTHA NEXT IT PILOT — VERSION 1.0.2
+CLARITY · CONTROL · GROWTH
+
+This release builds on the approved Chrome Extension experience. The design, logo, colour palette, dashboard layout and navigation remain unchanged.
+
+PILOT IMPROVEMENTS
+- Purchase and Sales invoice forms now capture optional due dates in the active voucher form.
+- Inward and Outward challan records can be linked to the corresponding Purchase or Sales invoice from the challan register. The invoice form preselects the party, locks the challan goods/quantities/serials, and passes the challan reference so the same stock movement is not posted twice.
+- Compact gzip AARTHA backups (.aartha.gz) are created when browser compression support is available; older uncompressed .aartha JSON backups remain restorable.
+- Backup bytes are parsed and checked before download/save. Restore accepts both compressed and older JSON backups.
+- The same-workspace live update and write-serialisation mechanisms are retained.
+- Investment records retain cost basis and support partial sale proceeds for quantity-based assets, with realised gain/loss reporting.
+- Vendor payable reminders remain part of the dashboard Action Centre.
+
+IMPORTANT PILOT LIMITATIONS
+- This is a local Chrome-profile pilot. It does not provide Cloud Edition or cross-device synchronisation.
+- Real-time means immediate updates in the local workspace and other AARTHA tabs in the same Chrome profile; it does not automatically read bank feeds.
+- TallyPrime exchange is XML file exchange, not a live connector. Validate imported and exported XML in a duplicate TallyPrime company.
+- GST summaries are management tools, not statutory GST returns, e-invoice or e-way bill filing.
+- Some modules have functional pilot workflows but still need broader acceptance testing, accounting reconciliation, and production security review before commercial release.
+- Keep your existing accounting software as the official books during the one-month pilot. Reconcile daily and maintain separate backups.
+
+AARTHA v1.0.8 — 2026-12-07
+- Offline ECDSA-signed license activation bound to a persistent installation ID.
+- Separate computer-side AARTHA_LICENSE.json; admin request download and signed-license import in Settings.
+- Local/Solo and Office license issuance; term/perpetual validity support.
+- Expired/invalid activated installations enter read-only mode without deleting customer data.
+- Separate internal license issuer tool; private signing key excluded from customer app ZIP.
+
+AARTHA v1.1.1
+- Added a company workspace selector directly to the Dashboard header when multiple companies are registered.
+- Dashboard switching loads the selected company's separate database and returns to the Dashboard.
+- Existing license activation and one-time-per-installation behavior unchanged.
+
+AARTHA v1.1.2
+- Added a global Financial Year / Period selector in the top bar.
+- Default period follows the Indian financial year (1 April–31 March).
+- Supports previous/current/next financial years, All time, and a custom date range.
+- Period selection is saved separately per company and applies to date-based registers, dashboard period totals, and reports.
+- Company masters and current stock snapshot remain available independent of the selected period; current receivable/payable balances remain current outstanding balances.
+
+
+AARTHA v1.1.3 — India-first financial clarity improvements
+- Dashboard sales/purchase KPIs now follow the selected global period.
+- Explicitly distinguish selected-period activity from current outstanding and current cash/bank position.
+- Preserve current cash/bank closing balances while showing selected-period journal movement.
+- Exclude undated transactions from bounded financial periods and disclose their count.
+- Existing offline-first architecture, company switching and license activation flow retained.
+
+
+AARTHA v1.2.1 — BILL EDITING & DOCUMENT SHARING FIX
+- Fixed bill edit lookup to use the complete active-company dataset, independent of the selected financial period.
+- Updated posted bill correction flow to adjust stock by quantity deltas, preserving subsequent movements instead of blocking every bill with later movements.
+- Challan-linked invoices can now be corrected for prices, discounts, GST, notes and due dates while enforcing the original challan party, goods quantities and serial numbers.
+- Added sales invoice Share PDF actions with A4 customer-ready print layout, WhatsApp chat launch and email draft launch.
+- Added Share PDF for inward/outward challans with a non-tax-invoice goods movement layout.
+- Share workflow opens browser print; user chooses Save as PDF, then attaches the saved PDF to WhatsApp/email. No automatic sending is claimed.
+- Edit and cancel actions are shown only to Owner/Admin users.
+
+
+AARTHA v1.2.2 — BILL EDIT ACTION ROUTING FIX
+- Replaced the Sales/Purchase register Edit button's direct call into the New Bill form with a dedicated openBillEditor action.
+- The edit launcher refreshes the active company bootstrap data at click time, resolves the exact selected bill ID from the full company dataset (not the selected financial period), and only then opens the existing bill in edit mode.
+- Bill IDs are matched as strings for robust lookup across imported/migrated records.
+- If a bill reference cannot be resolved, AARTHA now shows a clear error and does not silently open a blank New Sales/Purchase Bill form.
+- Existing bill-edit save endpoint, payment safeguards, stock adjustment and audit history are retained.
+
+
+AARTHA v1.2.8 — BILLING & ADMIN WORKFLOW UPDATE
+- Added Save Bill and Save & Print Bill actions for sales and purchase bills.
+- Simplified WhatsApp sharing to local PDF + prepared WhatsApp chat; removed the optional Cloud API setup UI from this release.
+- Added Admin-only Delete / Reverse panel for supported records with reason capture, pre-delete recovery snapshot and audit record.
+- Posted sales/purchase bills are reversed/cancelled rather than erased; linked financial/stock records may be blocked to protect ledger integrity.
+
+
+ v1.2.9 — Settings UI Polish
+- Refined Settings > Company Manager field alignment and action placement.
+- Restyled License & Activation into a clear two-column layout with a dedicated activation panel.
+- Improved license information tiles, card spacing, borders, and responsive behavior.
+- No business logic, database, accounting, or licensing behaviour changed.
+
+
+AARTHA v1.3.0 — FINAL FINISHING & VALIDATION CANDIDATE
+- Unified Settings panel spacing, border tone, padding, input focus appearance and responsive behavior.
+- Updated app footer, document title, manifest and release instructions to version 1.3.0.
+- Preserved billing Save & Print, manual WhatsApp PDF handoff, admin cancellation/reversal behavior and v1.1.0 license verification contract.
+- Added a release validation report describing static checks and the manual tests still outstanding.

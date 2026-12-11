@@ -1,0 +1,150 @@
+AARTHA NEXT IT — ONE-MONTH PILOT CHECKLIST
+
+DAY 0 — SAFETY / SETUP
+[ ] Back up current AARTHA workspace and verify the backup file size and extension.
+[ ] Restore the backup into a spare Chrome profile to validate recovery.
+[ ] Record company GSTIN/state and payment accounts.
+[ ] Create a test customer, vendor, product, service and employee.
+[ ] Confirm Owner login, show/hide password, logout and staff permissions.
+[ ] Keep official books in the current accounting system during the pilot.
+
+PURCHASE
+[ ] Direct Purchase invoice: GST and Non-GST.
+[ ] Mixed goods and services on one bill.
+[ ] Different GST rates / HSN codes on multiple lines.
+[ ] Intra-state CGST/SGST and inter-state IGST.
+[ ] Non-GST / exempt / nil-rated cases where applicable.
+[ ] Cash, UPI, bank, credit and split settlement.
+[ ] Partial payment and unpaid vendor balance.
+[ ] Inward challan first, then link supplier invoice; verify no duplicate stock.
+[ ] Partial inward receipt and a second inward challan.
+[ ] Supplier invoice duplicate prevention.
+[ ] Serial-controlled goods and duplicate serial rejection.
+[ ] Freight / other purchase charge behaviour; reconcile landed cost.
+
+SALES
+[ ] GST and Non-GST sale; mix goods and services.
+[ ] Cash, UPI, bank, credit and split receipt.
+[ ] Partial receipt, later receipt and fully paid sale.
+[ ] Customer balance and due-date reminder behaviour.
+[ ] Negative stock sale warning/permission as intended.
+[ ] Outward challan first, then link sale invoice; verify no duplicate stock.
+[ ] Serial number sale traceability.
+[ ] Sales return / credit note behaviour (record any missing workflow).
+
+INVENTORY / CHALLANS
+[ ] Stock in/out balances after purchase, sale, inward and outward challan.
+[ ] Serial register statuses: In Stock, On Challan, Sold.
+[ ] Negative stock and correction/adjustment needs.
+[ ] Stock valuation agrees with purchase costs and sales movements.
+[ ] Product/service distinction is handled correctly.
+
+ACCOUNTING / CASH / BANK
+[ ] Every transaction creates balanced debit and credit totals.
+[ ] Customer receipts reduce receivables and increase selected cash/bank ledger.
+[ ] Vendor payments reduce payables and reduce selected bank/cash ledger.
+[ ] Split payments post correctly to each selected account.
+[ ] Expenses, EMI, interest and investment postings reconcile.
+[ ] Trial Balance total debit equals total credit.
+[ ] P&L and Balance Sheet agree with source vouchers.
+[ ] External bank statement reconciliation checked manually.
+
+INVESTMENT / LOANS
+[ ] Stock/share and quantity investment acquisition.
+[ ] Partial sale: quantity, cost basis, proceeds and realised gain/loss.
+[ ] Gold/silver/property valuation update.
+[ ] Money lent: borrower, interest, due date, interest receipt and principal repayment.
+[ ] Principal repayment does not count as investment income.
+
+EMPLOYEES / TASKS / INSURANCE / SERVICE
+[ ] Employee profiles and attendance.
+[ ] Task assignment, priority, due date, completion and snooze.
+[ ] Insurance and Mediclaim renewal reminder dates.
+[ ] Service job: customer/device/serial, fault description, technician, status, parts and delivery.
+[ ] New service job requires customer name and Customer Number / Mobile.
+[ ] Select an existing customer; name, number, email, GSTIN, state and address should fill automatically.
+[ ] Create a job for a new number; verify AARTHA automatically adds that person to Customers and links the new job.
+[ ] Create a second job for the same customer number; verify it reuses the existing Customer master and does not duplicate it.
+[ ] Try an already-used number with a different customer name; verify AARTHA stops and asks the operator to select/check the correct customer.
+[ ] Universal Search: search customer by name, mobile and GSTIN; vendor; item; serial; invoice number; challan number; job number; employee; task; policy; and ledger.
+[ ] Universal Search: use Ctrl+K (Windows) / Cmd+K (Mac), Enter to open first result, Esc to close, and verify module navigation from result preview.
+[ ] Reminder Centre updates after a task/payment/renewal is actioned.
+
+DATA / RELIABILITY
+[ ] Same AARTHA data visible in two tabs of the same Chrome profile.
+[ ] No lost update when two tabs write consecutively.
+[ ] Compact backup is smaller than uncompressed workspace (record actual ratio).
+[ ] Restore older .aartha JSON backup.
+[ ] Restore new .aartha.gz backup.
+[ ] Factory reset: wrong password rejected; no backup rejected; confirmed reset preserves company/Owner login.
+[ ] TallyPrime masters, vouchers and stock items imported separately in a duplicate company; reconcile totals.
+[ ] CSV import/export fields and duplicates checked.
+
+DAILY CLOSE
+[ ] Compare sales and purchase registers with official books.
+[ ] Compare customer receivables and vendor payables.
+[ ] Count/check selected stock items and serial numbers.
+[ ] Reconcile cash and each bank account.
+[ ] Compare GST summary with source invoices; ask accountant to validate tax treatment.
+[ ] Create end-of-day backup and store second copy elsewhere.
+
+
+VERSION 1.0.4 ADDITIONAL TESTS — CUSTOMER 360° / SERVICE / INVENTORY / CASHBOOK
+[ ] Open Customer 360° and verify customer contact/GST details, sales, receipts, outstanding, item history, service jobs, quotations and outward challans.
+[ ] Open Vendor 360° and verify vendor details, purchase bills, payments, outstanding, item history and inward challans.
+[ ] Record a customer receipt from Customer 360° and verify customer balance, bank/cash book and reminder update.
+[ ] Record a vendor payment from Vendor 360° and verify vendor balance and bank/cash book update.
+[ ] Create a service job for an existing customer and check all details are linked.
+[ ] Create a job for a new customer and verify the Customer master is created once.
+[ ] Update technician, approval, priority, expected delivery, diagnosis and work performed; verify activity history.
+[ ] Print a service job card and verify customer/device/job details.
+[ ] Consume a spare part from a service job; verify stock reduction, movement history, serial status and service-parts journal entry.
+[ ] Create a stock increase adjustment with reason; verify stock, adjustment register and movement history.
+[ ] Create a stock decrease adjustment; verify it cannot reduce stock below zero.
+[ ] For serial-tracked stock, verify increase requires one unique serial per unit and decrease requires in-stock serials.
+[ ] For non-serial-tracked stock, verify serial entries are rejected in stock adjustments.
+[ ] Open Accounts & Cashbook and compare Cash/Bank movements with AARTHA journal entries. Remember this is not bank-statement reconciliation.
+[ ] Verify every journal created by purchase, sales, receipts, vendor payment, service part usage and stock adjustments balances debit and credit.
+
+VERSION 1.0.4 AUTOMATED API TEST SUMMARY
+- Purchase GST bill with inventory and vendor payable.
+- Vendor partial payment and updated payable.
+- Inward challan followed by linked purchase invoice without double-counting stock.
+- Mixed goods/service sale and customer receipt.
+- Service job creates/links customer; job update adds activity history.
+- Service part consumption updates stock and accounting.
+- Stock increase adjustment, movement record, non-serial serial-entry guard.
+- Serial-tracked purchase and increase/decrease adjustment traceability.
+- Outward challan stock movement.
+- Cash/Bank bootstrap data and Customer/Vendor linked document history.
+- All generated journal entries balanced in test scenario.
+
+
+VERSION 1.0.5 — AUTOMATIC BACKUP / SERVICE PDF / TALLY SEGMENTS / AGEING
+[ ] Run AARTHA with a selected writable backup folder. Log out; verify a compressed timestamped AARTHA backup appears in the folder and an internal recovery point appears in Settings > Backup & recovery.
+[ ] Run AARTHA without a selected writable folder. Log out; verify an internal recovery point exists and that Download backup still creates an external file.
+[ ] Keep AARTHA open for at least 15 minutes with changes; confirm a periodic recovery point is created (no more than five retained).
+[ ] Switch the tab to hidden; confirm a best-effort recovery point attempt. Close the tab normally; when folder permission remains granted, check for the automatic file. Do not treat forced quit/crash as guaranteed.
+[ ] Open Recovery Points, restore a known point after typing RESTORE; verify a pre-restore backup is retained and the data matches the selected point.
+[ ] Create a service job for a customer with device configuration: processor, RAM, storage, graphics, OS, serial, condition, accessories, reported problem, expected delivery date/time and estimate.
+[ ] Download the generated PDF; verify all relevant fields, customer identity, estimated amount and the disclaimer that it is not a tax invoice. Open it with a PDF reader and confirm all pages render.
+[ ] Test Share on WhatsApp on a device supporting Web Share files; confirm the PDF file is offered for sharing. Test desktop fallback; confirm PDF downloads and WhatsApp opens with a prepared message, then manually attach the PDF.
+[ ] Test Tally import with a copy of each XML export. Preview the counts for accounts, parties, stock items and every voucher category. Import only one category at a time into a backup/test workspace and reconcile totals.
+[ ] Confirm Sundry Debtors map to Customers/Sales and Sundry Creditors map to Vendors/Purchase. Confirm separate categories can be imported without forcing all masters.
+[ ] Check Accounts & Cashbook current balance for each Cash/Bank ledger against opening balance plus AARTHA-posted movements. Compare manually to bank statements; this is not an automatic bank feed.
+[ ] Check Reports ageing: not-yet-due, due-today, 1–30 overdue, 31–60, 61–90, 90+ and no-due-date. Ensure no-due-date bills are not falsely labelled overdue.
+[ ] Enter a customer/device/complaint in a non-English script. Verify AARTHA directs the operator to Print Job Card → Save as PDF rather than creating a PDF that drops those characters.
+
+VERSION 1.0.6 — COMPUTER-FIRST STORAGE TESTS
+1. Existing v1.0.5 migration: create a verified .aartha.gz backup, install v1.0.6 over the same unpacked extension path, select an empty test folder, and confirm AARTHA_DATA.json is created with the existing company/users/records.
+2. Existing folder reopen: reload the extension, reselect the same folder if prompted, and confirm the existing workspace opens without creating a second company.
+3. Existing file choice: select a folder containing a valid AARTHA_DATA.json; verify the prompt can load that file or preserve/copy the currently cached workspace as intended.
+4. Company profile save: change company phone/GSTIN/address, save, close/reopen AARTHA and confirm the values remain in AARTHA_DATA.json and the UI.
+5. Transaction save: create a test customer and invoice; verify the JSON file timestamp/revision advances and the records remain after Chrome is closed and reopened.
+6. Permission loss: revoke/clear the folder permission in a disposable test profile; confirm sign-in is blocked until the same folder is selected again, then confirm records remain.
+7. Chrome cache loss: only in a disposable test profile after verifying a separate copy of the data folder, clear extension storage and reconnect the folder; confirm company/users/records load from AARTHA_DATA.json.
+8. License record: confirm AARTHA_LICENSE.json is created separately and shows not-configured unless a license/licence record is present in the workspace. Do not interpret this file as commercial activation.
+9. Corrupt-file safety: in a disposable test folder, create malformed AARTHA_DATA.json; confirm AARTHA refuses to overwrite it and reports the read error.
+10. Disk write failure: make the selected folder unavailable/read-only during a test save; confirm AARTHA reports failure rather than claiming the transaction was saved successfully.
+11. Backup/restore: create a compressed backup in the selected folder, restore into a separate test workspace, and reconcile key records and balances.
+12. Concurrency limitation: verify documentation warns against opening the same JSON workspace concurrently on multiple computers.

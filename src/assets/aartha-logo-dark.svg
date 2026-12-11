@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="470" viewBox="0 0 1680 470" role="img" aria-labelledby="title desc">
+<title id="title">AARTHA Business Suite</title><desc id="desc">AARTHA hexagonal A logo with the tagline Clarity, Control, Growth.</desc>
+<defs>
+ <linearGradient id="hex" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#18C9FF"/><stop offset=".5" stop-color="#1688E9"/><stop offset="1" stop-color="#174EB4"/></linearGradient>
+ <linearGradient id="face" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#173B69"/><stop offset="1" stop-color="#07172F"/></linearGradient>
+ <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".54" stop-color="#EAF3FC"/><stop offset="1" stop-color="#AFC5DE"/></linearGradient>
+ <linearGradient id="swoosh" x1="0" y1="0" x2="1" y2=".2"><stop stop-color="#23D7FF"/><stop offset=".5" stop-color="#168CF1"/><stop offset="1" stop-color="#1457C6"/></linearGradient>
+</defs>
+<g transform="translate(0 22)">
+ <path d="M220 18 397 118 397 322 220 424 43 322 43 118Z" fill="url(#face)" stroke="url(#hex)" stroke-width="12" stroke-linejoin="round"/>
+ <path d="M220 42 375 130 375 309 220 400 65 309 65 130Z" fill="none" stroke="#B8E9FF" stroke-opacity=".2" stroke-width="3"/>
+ <path d="M111 332 204 116Q210 101 222 101H229Q242 101 248 116L341 332H288L224 181 163 332Z" fill="url(#silver)"/>
+ <path d="M182 272 224 184 266 272H236L224 246 212 272Z" fill="#102E56"/>
+ <path d="M77 335C143 270 215 239 343 238C262 250 190 280 116 385L77 335Z" fill="url(#swoosh)"/>
+ <path d="M88 328C157 270 225 246 322 241" fill="none" stroke="#A9F1FF" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+</g>
+<path d="M470 66V414" stroke="#8EA9C7" stroke-width="3"/>
+<text x="535" y="230" font-family="Montserrat, Avenir Next, Arial, sans-serif" font-size="160" font-weight="750" letter-spacing="10" fill="#FFFFFF">AARTHA</text>
+<text x="544" y="300" font-family="Montserrat, Avenir Next, Arial, sans-serif" font-size="48" font-weight="650" letter-spacing="15" fill="#DCEBFA">BUSINESS SUITE</text>
+<path d="M544 337H1450" stroke="#2C527E" stroke-width="2"/>
+<path d="M544 382H625M1375 382H1450" stroke="url(#hex)" stroke-width="3" stroke-linecap="round"/>
+<text x="662" y="394" font-family="Montserrat, Avenir Next, Arial, sans-serif" font-size="29" font-weight="650" letter-spacing="7" fill="#1671C6">CLARITY · CONTROL · GROWTH</text>
+</svg>
