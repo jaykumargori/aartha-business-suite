@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AARTHA Business Suite — Offline Edition",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "AARTHA offline business suite with local PDF printing and manual WhatsApp sharing.",
   "minimum_chrome_version": "114",
   "permissions": [

@@ -233,3 +233,12 @@
 .vault-dialog input{display:block;width:100%;padding:10px;border:1px solid #9eaebe;border-radius:7px;margin:6px 0 15px}
 .vault-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
 .vault-dialog [role=alert]{color:#ab3528}
+.backup-panel{display:grid;gap:16px;color:#14243a}
+.backup-panel p{font-size:13px;line-height:1.45;color:#536276;margin:6px 0 10px}
+.backup-panel section{border-top:1px solid #dce3ea;padding-top:14px}
+.backup-panel .backup-target,.backup-fields{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.backup-target>div:first-child{flex:1;min-width:200px;overflow-wrap:anywhere}
+.backup-fields label{font-size:12px;font-weight:600;flex:1;min-width:145px}
+.backup-fields input,.backup-fields select,.vault-dialog textarea{width:100%;display:block;margin-top:6px;padding:9px;border-radius:7px;border:1px solid #ccd9e2;background:#fff;color:#14243a}
+.backup-fields [hidden]{display:none}
+.vault-dialog textarea{font:14px monospace;overflow-wrap:anywhere;margin-bottom:16px}

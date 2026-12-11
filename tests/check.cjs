@@ -156,6 +156,10 @@ async function start(chrome = false, password = passphrase) {
       ";const openVault=Vault.open;Vault.open=h=>openVault(h,ask)",
     ctx,
   );
+  vm.runInContext(
+    src("src/protection.js") + ";window.Protection=Protection",
+    ctx,
+  );
   for (const name of [...files, "src/folder.js", "src/browser-db.js"]) {
     vm.runInContext(
       name === "src/folder.js" ? src(name) : "{" + src(name) + "}",
@@ -184,6 +188,23 @@ async function check(chrome, demo) {
     user.company_name,
   );
   await require("../demo/seed.cjs")(db);
+  const ownerCode = await db.backups.recoveryCode(passphrase, user.password);
+  assert(ownerCode.startsWith("AARTHA-R1-"));
+  await assert.rejects(
+    db.backups.recoveryCode("Incorrect", user.password),
+    /does not match/,
+  );
+  await assert.rejects(
+    db.backups.recoveryCode(passphrase, "Wrong"),
+    /does not match/,
+  );
+  const proof = await db.backups.receipt();
+  assert((await db.backups.check(proof)).verified);
+  const history = db.getState().commit_history;
+  const first = history[0].operation;
+  history[0].operation = "synthetic mismatch";
+  await assert.rejects(db.backups.check(proof), /mismatch/);
+  history[0].operation = first;
   const before = fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8");
   const revision = db.getState().revision;
   const file = await db.createBackupFile();
@@ -204,12 +225,15 @@ async function check(chrome, demo) {
   }
   const backup = fs.readFileSync(path.join(dir, file.split(" ")[0]));
   await db.api("/api/logout", "POST");
-  db = await start(chrome);
+  await assert.rejects(db.api("/api/login", "POST", user), /Reconnect/);
+  assert.equal(db.getState().users.length, 0);
+  db = await start(chrome, ownerCode);
   await db.api("/api/login", "POST", user);
   assert.equal((await db.api("/api/bootstrap")).data.customers.length, 1);
   await db.api("/api/customers", "POST", { name: "Temporary" });
   const live = () =>
     fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8");
+  assert((await db.backups.check(proof)).verified);
   const saved = live();
   const restore = (bytes) =>
     db.api("/api/restore", "POST", { file_base64: bytes.toString("base64") });

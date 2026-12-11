@@ -15,21 +15,42 @@ const Vault = (() => {
     marker = "AARTHA_LOCK.json";
   const conflict =
     "Workspace changed elsewhere. Close other sessions and reopen this folder before saving.";
+  const prefix = "AARTHA-R1-";
   async function derive(password, salt) {
+    if (password.startsWith(prefix)) {
+      const raw = bytes(password.slice(prefix.length).trim());
+      if (raw.length !== 32) throw Error("Invalid recovery key.");
+      try {
+        return await crypto.subtle.importKey("raw", raw, "AES-GCM", false, [
+          "encrypt",
+          "decrypt",
+        ]);
+      } finally {
+        raw.fill(0);
+      }
+    }
+    return passwordKey(password, salt, false);
+  }
+  async function passwordKey(password, salt, exportRecovery) {
     const material = await crypto.subtle.importKey(
       "raw",
       enc.encode(password),
       "PBKDF2",
       false,
-      ["deriveKey"],
+      [exportRecovery ? "deriveBits" : "deriveKey"],
     );
+    const algorithm = {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      iterations: 600000,
+      salt: bytes(salt),
+    };
+    if (exportRecovery)
+      return new Uint8Array(
+        await crypto.subtle.deriveBits(algorithm, material, 256),
+      );
     return crypto.subtle.deriveKey(
-      {
-        name: "PBKDF2",
-        hash: "SHA-256",
-        iterations: 600000,
-        salt: bytes(salt),
-      },
+      algorithm,
       material,
       { name: "AES-GCM", length: 256 },
       false,
@@ -54,8 +75,8 @@ const Vault = (() => {
         ? "This will encrypt the existing company files in place. Make a separate copy of the entire folder first. Older backups remain unchanged. "
         : "") +
       (create
-        ? "Use at least 14 characters. Save the passphrase separately. Losing it means losing access to the workspace and its backups."
-        : "Enter the folder passphrase, separate from your user login.");
+        ? "Use at least 14 characters. Save the passphrase separately. After setup, create an offline recovery key in Settings."
+        : "Enter the workspace passphrase or offline recovery key. You will still need your user login.");
     dialog.querySelector("[type=submit]").textContent =
       mode === "convert"
         ? "Encrypt this copy"
@@ -72,6 +93,11 @@ const Vault = (() => {
       };
       dialog.querySelector("form").onsubmit = (e) => {
         e.preventDefault();
+        if (create && a.value.startsWith(prefix)) {
+          dialog.querySelector("[role=alert]").textContent =
+            "Choose a passphrase without the reserved recovery prefix.";
+          return;
+        }
         if (create && (a.value.trim().length < 14 || a.value !== b.value)) {
           dialog.querySelector("[role=alert]").textContent =
             "Use 14 or more characters and match both entries.";
@@ -308,6 +334,43 @@ const Vault = (() => {
     }
     return {
       name: h.name,
+      async recoveryKey(pass) {
+        if (!pass || pass.startsWith(prefix))
+          throw Error("Enter your original workspace passphrase.");
+        const rawKey = await passwordKey(pass, salt, true);
+        try {
+          const code = prefix + base64(rawKey);
+          const checkKey = await derive(code, salt);
+          const entry = JSON.parse(seen.get(header));
+          const result = await crypto.subtle.decrypt(
+            {
+              name: "AES-GCM",
+              iv: bytes(entry.iv),
+              additionalData: aad(header, salt),
+            },
+            checkKey,
+            bytes(entry.data),
+          );
+          if (dec.decode(result) !== format) throw Error();
+          return code;
+        } catch {
+          throw Error("Workspace passphrase does not match.");
+        } finally {
+          rawKey.fill(0);
+        }
+      },
+      async readBackup(name) {
+        if (!/^AARTHA_(Auto|Backup|Safety)_[0-9TZ-]+\.aartha$/.test(name))
+          throw Error("Invalid backup name");
+        const file = await raw(h, name);
+        if (!file) throw Error("Missing local backup");
+        await unseal("backup", file);
+        return file;
+      },
+      async distinct(destination) {
+        if (h.isSameEntry && (await h.isSameEntry(destination)))
+          throw Error("Select a separate backup folder.");
+      },
       assertCurrent,
       transaction,
       seal,

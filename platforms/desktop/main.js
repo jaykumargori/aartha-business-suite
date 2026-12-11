@@ -32,6 +32,7 @@ function guarded(name, fn) {
 }
 app.on("web-contents-created", (_, wc) => {
   wc.on("will-navigate", (event, url) => {
+    if (wc === win?.webContents && url === home) return; // permit reloading the local lock screen
     event.preventDefault();
     external(url);
   });
@@ -82,6 +83,66 @@ else
         await fs.writeFile(config, JSON.stringify(dir), { mode: 0o600 });
       folder = { dir, id: randomUUID() };
       return { id: folder.id, name: path.basename(dir) };
+    });
+    // Each destination uses a capability stored in this device profile. Never accept an arbitrary renderer path.
+    const locationFile = (id) => {
+      if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id))
+        throw Error("Invalid backup destination.");
+      return path.join(app.getPath("userData"), "destination-" + id + ".json");
+    };
+    guarded("destination", async (kind) => {
+      if (!folder || !["drive", "local"].includes(kind))
+        throw Error("Choose a workspace first.");
+      const answer = await dialog.showOpenDialog(win, {
+        title:
+          kind === "drive"
+            ? "Choose a Google Drive for desktop backup folder"
+            : "Choose a separate backup folder",
+        properties: ["openDirectory", "createDirectory"],
+      });
+      if (answer.canceled) return null;
+      const dir = await fs.realpath(answer.filePaths[0]);
+      if (path.relative(folder.dir, dir) === "")
+        throw Error("Choose a folder separate from the live workspace.");
+      const id = randomUUID();
+      await fs.writeFile(
+        locationFile(id),
+        JSON.stringify({ dir, source: folder.dir }),
+        { flag: "wx", mode: 0o600 },
+      );
+      return { id, name: path.basename(dir) };
+    });
+    guarded("copy", async (id, name, text) => {
+      if (
+        !folder ||
+        typeof name !== "string" ||
+        !/^AARTHA_(Auto|Backup|Safety)_[0-9TZ-]+\.aartha$/.test(name) ||
+        typeof text !== "string" ||
+        JSON.parse(text).format !== "aartha-vault-v1"
+      )
+        throw Error("Expected an encrypted backup.");
+      const { dir, source } = JSON.parse(
+        await fs.readFile(locationFile(id), "utf8"),
+      );
+      if (
+        source !== folder.dir ||
+        (await fs.realpath(dir)) !== dir ||
+        dir === source
+      )
+        throw Error("Reconnect backup folder.");
+      const target = path.join(dir, name);
+      const stat = await fs.lstat(target).catch((e) => {
+        if (e.code !== "ENOENT") throw e;
+      });
+      if (stat && !stat.isFile()) throw Error("Unexpected destination file.");
+      if (!stat) {
+        const tmp = target + "." + randomUUID() + ".tmp";
+        await fs.writeFile(tmp, text, { flag: "wx", mode: 0o600, flush: true });
+        await fs.rename(tmp, target);
+      }
+      if ((await fs.readFile(target, "utf8")) !== text)
+        throw Error("Copy failed verification.");
+      return true;
     });
     guarded("lock", async (id, token, acquire) => {
       if (!folder || folder.id !== id || !/^[a-f0-9-]{36}$/.test(token))

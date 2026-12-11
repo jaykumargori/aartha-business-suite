@@ -1,6 +1,6 @@
 # AARTHA Business Suite
 
-**1.4.0 protection preview.** Read the [local protection and recovery guide](docs/LOCAL_PROTECTION.md) before opening a workspace. Test with a copy. Conversion changes files in place. Edit the shared application in `src/`. The Chrome extension and both desktop installers package the same HTML, styles, scripts and assets.
+**1.5.0 backup and recovery preview.** Read the [local protection and recovery guide](docs/LOCAL_PROTECTION.md) before opening a workspace. Test with a copy. Conversion changes files in place. Edit the shared application in `src/`. The Chrome extension and both desktop installers package the same HTML, styles, scripts and assets.
 
 - `src/browser-db.js` implements local company storage, accounts, license verification and the application API. The public verification key is part of the application.
 - `src/folder.js` selects Chrome's File System Access API or the desktop bridge.
