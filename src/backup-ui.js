@@ -230,7 +230,14 @@ function showOwnerRecovery(db) {
   dialog.innerHTML =
     '<form><h2>Offline recovery key</h2><p>Confirm both secrets to display your key. Store it separately. Never put it in the backup folder or Google Drive.</p><label>Workspace passphrase<input type="password" name="pass" required autocomplete="off"></label><label>Owner login password<input name="login" type="password" required autocomplete="off"></label><div role="alert"></div><button class="btn primary">Reveal for 60 seconds</button></form><button class="btn" type="button">Close</button>';
   document.body.append(dialog);
-  dialog.querySelector("[type=button]").onclick = () => dialog.close();
+  function dismiss() {
+    clearTimeout(timeout);
+    dialog.replaceChildren();
+    dialog.close();
+    dialog.remove();
+  }
+  dialog.querySelector("[type=button]").onclick = dismiss;
+  dialog.oncancel = dismiss;
   let timeout;
   dialog.onclose = () => {
     clearTimeout(timeout);
@@ -250,7 +257,7 @@ function showOwnerRecovery(db) {
       form.innerHTML =
         '<h2>Keep this key private</h2><p>Enter it instead of your workspace passphrase to recover this folder or a backup. The key itself does not expire.</p><textarea readonly rows="3" aria-label="Recovery key"></textarea>';
       form.querySelector("textarea").value = key;
-      timeout = setTimeout(() => dialog.close(), 60000);
+      timeout = setTimeout(dismiss, 60000);
     } catch (error) {
       if (dialog.open) {
         form.querySelector("[role=alert]").textContent = error.message;
@@ -261,4 +268,20 @@ function showOwnerRecovery(db) {
     }
   };
   dialog.showModal();
+}
+
+function backupSettingsCard() {
+  const role = String(S.boot.user?.role || "")
+    .trim()
+    .toLowerCase();
+  const owner = role === "owner";
+  return `<div class="card settings-card"><h3>Backup &amp; recovery</h3>
+ <p>Keep encrypted local backups. Add an external drive or a private folder in Google Drive for desktop.</p>
+ <div class="actions">
+ ${owner ? '<button class="btn primary" onclick="openBackupSettings()">Backup schedule &amp; security</button>' : ""}
+ ${owner || role === "admin" ? '<button class="btn" onclick="openIntegrity()">Check journals &amp; audit history</button>' : ""}
+ <button class="btn" onclick="createBackup()">Create local backup</button>
+ <button class="btn" onclick="downloadBackup()">Download backup</button>
+ ${owner ? '<button class="btn" onclick="openRecoveryPoints()">View recovery points</button>' : ""}
+ </div><p class="module-note">Keep a separate copy and test recovery regularly.</p></div>`;
 }

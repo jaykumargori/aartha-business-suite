@@ -50,6 +50,38 @@ app.once("browser-window-created", (_, win) => {
     await loadApp()
     window.setInterval=timer
     if(document.querySelector('#appShell').classList.contains('hidden'))throw Error('Dashboard failed')
+    setPage('settings')
+    const control=Array.from(document.querySelectorAll('button')).find(el=>el.textContent.includes('Backup schedule & security'))
+    if(!control)throw Error('No owner button')
+    control.click()
+    const waitFor=async fn=>{
+      const stop=Date.now()+8000
+      while(!fn()&&Date.now()<stop)await new Promise(r=>setTimeout(r,30))
+      if(!fn())throw Error('Expected Settings control did not appear')
+    }
+    await waitFor(()=>document.getElementById('showRecovery'))
+    document.getElementById('showRecovery').click()
+    const reveal=document.querySelector('.vault-dialog[open] form')
+    reveal.elements.pass.value=secret
+    reveal.elements.login.value=owner.password
+    reveal.requestSubmit()
+    const limit=Date.now()+6000
+    while(!reveal.querySelector('textarea')&&Date.now()<limit)await new Promise(r=>setTimeout(r,25))
+    if(reveal.querySelector('textarea')?.value!==await db.backups.recoveryCode(secret,owner.password))throw Error('Unexpected recovery text')
+    reveal.closest('dialog').querySelector('[type=button]').click()
+    await new Promise(r=>setTimeout(r,100))
+    if(document.querySelector('.vault-dialog textarea'))throw Error('Recovery text still displayed')
+    for(const mode of ['hourly','daily']){
+      const plan=document.getElementById('backupPlan')
+      plan.elements.mode.value=mode
+      plan.elements.mode.dispatchEvent(new Event('change'))
+      plan.elements.minute.value='8'
+      plan.elements.clock.value='17:09'
+      plan.requestSubmit()
+      const settings=await db.backups.status()
+      if(settings.time!==(mode==='hourly'?'00:08':'17:09'))throw Error('UI clock mismatch')
+      await waitFor(()=>document.querySelector('#backupPlan')!==plan)
+    }
     await openBackupSettings()
     const form=document.querySelector('#backupPlan')
     if(!form)throw Error('Backup settings unavailable')
@@ -113,7 +145,7 @@ app.once("browser-window-created", (_, win) => {
       assert(locked, "Expected fresh workspace unlock after inactivity");
       console.log(
         process.platform,
-        "PASS native dashboard, encryption, IPC, IndexedDB recovery, automatic and safety backups, simulated Drive and external folders, recovery key, audit receipts and idle lock",
+        "PASS Settings navigation, recovery key display and dismissal, hourly/daily form, native dashboard, encryption, IPC, IndexedDB recovery, automatic and safety backups, simulated Drive and external folders, recovery key, audit receipts and idle lock",
       );
       clearTimeout(timeout);
       app.exit(0);
