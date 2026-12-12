@@ -35,13 +35,11 @@
       else toast(`Deleted ${result.record_name||'entry'}. Audit record saved.`);
     }catch(e){toast(e.message||'The record could not be deleted safely.',true)}
   };
-  const panel=()=>{
+  window.adminCorrectionPanel=()=>{
     const admin=['owner','admin'].includes(String(S.boot?.user?.role||'').trim().toLowerCase());
     if(!admin)return '';
     return `<section class="card panel" id="aarthaAdminDeletePanel" style="margin-top:14px"><div class="panel-head"><div><h3>Administrator · Delete / Reverse Entries</h3><p>Admin-only control with reason capture and audit history.</p></div><span class="pill pending">Admin only</span></div><div class="form-grid three"><div class="field"><label>Record type</label><select id="adminDeleteTable" onchange="refreshAdminDeleteRecords()">${adminTables.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div><div class="field"><label>Select record</label><select id="adminDeleteRecord"><option value="">Choose a record…</option></select></div><div class="field"><label>Reason (required)</label><input id="adminDeleteReason" placeholder="Explain why this entry is being deleted"></div></div><div id="adminDeleteHint" class="module-note" style="margin-top:8px">Choose a record type. Linked entries may be blocked to protect the books.</div><div class="actions" style="margin-top:10px"><button class="btn danger" type="button" onclick="submitAdminDeleteEntry()">Delete / Reverse Selected Entry</button></div><p class="module-note" style="margin-top:8px">Important: Posted sales/purchase bills are not erased; they are reversed and kept as Cancelled for audit. Payments, linked challans, later stock movements and other dependent entries may prevent deletion until properly reconciled.</p></section>`;
   };
-  const priorSettings=window.settingsPage;
-  if(typeof priorSettings==='function')window.settingsPage=function(){return priorSettings()+panel();};
   const priorRender=window.renderPage;
   if(typeof priorRender==='function')window.renderPage=function(){priorRender();if(S.page==='settings'&&$('#adminDeleteTable'))refreshAdminDeleteRecords();};
 })();

@@ -298,3 +298,34 @@
   .sidebar #nav .nav-item{font-size:13.5px}
   .sidebar .nav-label{font-size:10.5px}
 }
+
+/* Settings directory */
+#prefIndex {container-type:inline-size}
+#prefIndex h2.eyebrow {margin:24px 0 10px;color:#62758c;font-size:11px;letter-spacing:1.25px;text-transform:uppercase}
+.pref-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.pref-card {position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:21px;gap:5px;font-size:13px;line-height:1.5;color:#62758c}
+.pref-card:hover {background:#f1f7fe;border-color:#9dbfe2}
+.pref-card strong {font-size:16px;color:var(--ink)}
+.pref-symbol {display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:var(--blue2);color:var(--blue);margin-bottom:10px}
+.pref-arrow {position:absolute;top:21px;right:18px;color:#7288a0}
+.pref-card svg,.pref-search svg {width:19px;height:19px}
+.pref-card[data-pref="reset"] .pref-symbol {background:var(--redbg);color:#b23d3d}
+.pref-search {position:relative;display:flex;align-items:center;max-width:100%}
+.pref-search svg {position:absolute;left:12px;color:#62758c}
+.pref-search input {font-size:14px;padding:11px 12px 11px 40px;border:1px solid #d6e0ed;border-radius:9px;width:min(280px,100%);color:var(--ink);background:white}
+.pref-card:focus-visible,.pref-search input:focus-visible,.pref-detail button:focus-visible {outline:3px solid #80bdf9;outline-offset:2px}
+.pref-detail {max-width:960px;margin:auto}
+.pref-detail>.btn {margin-bottom:18px}
+.pref-detail .settings-card {padding:24px}
+.pref-detail .settings-card h3 {font-size:19px}
+.pref-detail .settings-card>p {color:#62758c;font-size:13px}
+.pref-detail .form-grid {gap:18px}
+.pref-detail .actions {flex-wrap:wrap}
+.pref-detail .field {min-width:0}
+.pref-detail input[type=file] {max-width:100%}
+@container (max-width:850px){.pref-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:540px){
+ .pref-grid{grid-template-columns:1fr;gap:10px}
+ .pref-card{padding:16px 38px 16px 72px}
+ .pref-symbol{position:absolute;top:16px;left:16px}
+}

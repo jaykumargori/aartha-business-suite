@@ -67,19 +67,236 @@ window.commitTallyImportNow=async function(){const cats=$$('.tally-voucher-categ
 window.exportTallyMastersNow=function(){try{const r=window.AARTHA_DB.exportTallyMasters();toast(`TallyPrime Masters XML exported: ${r.groups} groups, ${r.ledgers} ledgers, ${r.units} custom units and ${r.stockItems} stock items.`)}catch(e){toast(e.message,true)}};
 window.exportTallyVouchersNow=function(){try{const r=window.AARTHA_DB.exportTallyVouchers();toast(`TallyPrime Vouchers XML exported: ${r.vouchers} vouchers.`)}catch(e){toast(e.message,true)}};
 
-// Company settings: a controlled Indian state selector is less error-prone than free text.
-window.settingsPage=function(){
- const c=S.boot.company,users=D().users||[];
- const admin=['owner','admin'].includes(String(S.boot.user?.role||'').trim().toLowerCase());
- const lic=S.boot.license||{state:'unlicensed',label:'Not activated'};
- const licPayload=lic.payload||{};
- const licActive=lic.state==='active';
- const companyList=S.boot.companies||[];
- const companyPanel=`<section class="card settings-company-panel"><div class="settings-license-copy"><div class="eyebrow">COMPANY WORKSPACES</div><h2>Company Manager</h2><p>Keep NEXT IT, AARTHA, INFINITY STUDIO and other businesses in separate databases. Switching companies changes the complete workspace; company records are not mixed.</p><div class="form-grid"><div class="field"><label>Active company</label><select id="aarthaCompanySelect" onchange="switchCompanyFromSettings(this.value)">${companyList.map(x=>`<option value="${esc(x.id)}" ${x.active?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div><div class="field"><label>New company name</label><input id="newCompanyName" placeholder="e.g. INFINITY STUDIO"></div><div class="field"><label>GSTIN (optional)</label><input id="newCompanyGstin" placeholder="GST registration number"></div></div></div><div class="settings-license-actions">${admin?'<button class="btn primary" onclick="createCompanyFromSettings()">＋ Create new company</button>':'<span class="module-note">Administrator login required to create companies.</span>'}</div><div class="module-note">Each company gets its own AARTHA_COMPANY_*.json file in your selected data folder. Existing AARTHA_DATA.json is retained as the first company.</div></section>`;
- const licPanel=`<section class="card settings-license-panel"><div class="settings-license-copy"><div class="eyebrow">PRODUCT ACTIVATION · ADMINISTRATOR CONTROL</div><h2>License & Activation</h2><p>New installations include a 7-day offline trial. Share your Installation ID with AARTHA, then paste the one-time license key you receive. Each key can be activated only once on this installation. License details are stored separately in AARTHA_LICENSE.json.</p><div class="settings-license-status"><span class="pill ${licActive?'paid':lic.state==='unlicensed'?'pending':'unpaid'}">${esc(lic.label||'Not activated')}</span>${lic.reason?`<span class="module-note">${esc(lic.reason)}</span>`:''}</div>${licActive?`<div class="license-facts"><span><b>Edition</b>${esc(licPayload.edition_name||licPayload.edition_code||'—')}</span><span><b>License ID</b>${esc(licPayload.license_id||'—')}</span><span><b>Registered to</b>${esc(licPayload.company_name||'—')}</span><span><b>Validity</b>${licPayload.expires_at?esc(new Date(licPayload.expires_at).toLocaleDateString('en-IN')):'Perpetual'}</span></div><div class="module-note">Installation ID: <b>${esc(lic.installation_id||'—')}</b> <button class="btn sm" onclick="copyAarthaInstallationId('${esc(lic.installation_id||'')}')">Copy ID</button></div>`:`<div class="module-note">Installation ID: <b>${esc(lic.installation_id||'Created when the computer data folder is selected')}</b> <button class="btn sm" onclick="copyAarthaInstallationId('${esc(lic.installation_id||'')}')">Copy ID</button></div>`}</div><div class="settings-license-actions">${admin?`<div class="field full"><label>License key</label><textarea id="aarthaLicenseKey" rows="3" placeholder="Paste the AARTHA license key provided by your AARTHA administrator"></textarea></div><button class="btn primary" onclick="activateAarthaLicenseKey()">Activate license key</button><button class="btn" onclick="downloadLicenseRequest()">Download activation request (optional)</button><button class="btn" onclick="chooseLicenseFile()">Import signed license file (alternative)</button><input id="aarthaLicenseFile" type="file" accept=".json,application/json" hidden onchange="importAarthaLicense(this)">`:`<span class="module-note">Administrator login required to manage activation.</span>`}</div></section>`;
- const resetPanel=`<section class="card settings-reset-panel"><div class="settings-reset-copy"><div class="eyebrow">DATA MANAGEMENT · ADMINISTRATOR ONLY</div><h2>Clear Data / Fresh Start</h2><p>Clear operational business records and imported/custom masters to start a fresh workspace. Company identity, administrator and staff login accounts, selected data folder and license information are retained.</p><span class="settings-reset-hint">${admin?'Administrator access enabled · Full backup and password confirmation required':'Administrator login required · This control is unavailable to staff and manager accounts'}</span></div><div class="settings-reset-action">${admin?'<button class="btn danger" onclick="openFactoryReset()">Clear Data / Fresh Start</button><button class="btn danger" style="margin-top:8px" onclick="openCompleteReset()">Complete Reset & Re-activate</button>':'<button class="btn" disabled title="Administrator login required">Admin login required</button>'}</div><p class="module-note">Complete Reset clears the active company profile and its records, removes the current activation, and lets you enter a new company identity and activate a new license. Other company files remain untouched.</p></section>`;
- return `${pageHead('WORKSPACE CONTROL','Settings','Company identity, GST state, user access, computer database location and data safety.',`<button class="btn" onclick="openDataFolder()">Folder access help</button>`)}${companyPanel}${licPanel}${resetPanel}<div class="settings-grid"><div class="card settings-card"><h3>Company profile</h3><p>Registered business state is used to determine intra-state or inter-state tax split on GST bills.</p><form id="companyForm" class="form-grid">${field('Business name','name','text',c.name)}${field('GSTIN','gstin','text',c.gstin)}${field('Phone','phone','text',c.phone)}${field('Email','email','email',c.email)}<div class="field full"><label>Address</label><textarea name="address">${esc(c.address)}</textarea></div>${selectField('Registered business state','state',stateOptions(),c.state||'')}<div class="form-section full">Invoice branding & payment details</div><div class="field full"><label>Company logo for bills</label><input type="file" name="company_logo_file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPG or WebP · up to 1 MB. Used on printed sales invoices.</small>${c.company_logo_data?`<div class="brand-preview"><img src="${c.company_logo_data}" alt="Current company logo"><label><input type="checkbox" name="remove_company_logo" value="1"> Remove current logo</label></div>`:''}</div><div class="field full"><label>Payment QR code</label><input type="file" name="payment_qr_file" accept="image/png,image/jpeg,image/webp"><small>Upload your bank / UPI QR image · up to 1 MB. It will appear on the customer's sales invoice.</small>${c.payment_qr_data?`<div class="brand-preview"><img src="${c.payment_qr_data}" alt="Current payment QR"><label><input type="checkbox" name="remove_payment_qr" value="1"> Remove current QR code</label></div>`:''}</div><div class="form-section full">Bank & UPI details shown on sales invoices</div>${field('Account holder name','bank_account_name','text',c.bank_account_name||'')}${field('Bank name','bank_name','text',c.bank_name||'')}${field('Account number','bank_account_number','text',c.bank_account_number||'')}${field('IFSC code','bank_ifsc','text',c.bank_ifsc||'')}${field('Branch','bank_branch','text',c.bank_branch||'')}${field('UPI ID','upi_id','text',c.upi_id||'')}<div class="field"><label>Invoice paper size</label><select name="invoice_paper_size"><option value="A4" ${(!c.invoice_paper_size||c.invoice_paper_size==='A4')?'selected':''}>A4</option><option value="A5" ${c.invoice_paper_size==='A5'?'selected':''}>A5</option></select></div>${field('Invoice footer message','invoice_footer','text',c.invoice_footer||'Thank you for your business.')}<div class="field full"><button class="btn primary" type="submit">Save company & invoice settings</button></div></form></div><div class="card settings-card"><h3>Computer data folder</h3><p>Each company has its own AARTHA company database file in this selected folder. Successful saves are written to the active company's computer file before the Chrome recovery cache is updated.</p><div class="path-box">${esc(S.boot.data_folder)}</div><div class="actions"><button class="btn primary" onclick="changeDataFolder()">Change database folder</button><button class="btn" onclick="openDataFolder()">Open folder</button></div><p class="module-note" style="margin-top:10px">If Chrome permission is cleared, select this same folder again at sign-in. The database remains on the computer. Do not open the same live file concurrently from multiple computers.</p></div><div class="card settings-card"><h3>Backup & recovery</h3><p>Create a portable AARTHA backup. Keep an additional copy on a separate drive.</p><div class="actions"><button class="btn primary" onclick="createBackup()">Create local backup</button><button class="btn" onclick="downloadBackup()">Download backup</button><button class="btn" onclick="openRecoveryPoints()">View recovery points</button></div><p class="module-note" style="margin-top:10px">Automatic recovery points are also retained in the local recovery vault. They are not a substitute for a separate backup.</p></div><div class="card settings-card"><h3>Users & access</h3><p>The initial Owner account is the AARTHA administrator. Staff, Manager and Accountant accounts cannot perform a factory reset.</p>${table(['User','Role','Status'],users.map(x=>`<tr><td><strong>${esc(x.display_name)}</strong><div class="module-note">${esc(x.username)}</div></td><td>${esc(x.role)}</td><td>${x.active?'Active':'Disabled'}</td></tr>`))}<button class="btn sm" style="margin-top:10px" onclick="openSimple('user')">＋ Add user</button></div></div><div class="info-strip" style="margin-top:15px">The selected computer folder is the primary database location. Chrome holds a secondary recovery cache. Multiple companies are supported on this computer. Each company has a separate database. One active computer at a time; this is not multi-computer synchronisation.</div>`;
+// Settings uses the same forms and storage API on desktop and Chrome.
+const paths = [
+  "M3 21h18M5 21V4h10v17M15 9h5v12M9 8h2M9 12h2M9 16h2",
+  "M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6M9 12h6",
+  "M3 9h18M4 9v11h16V9M2 9l10-6 10 6M8 12v5M12 12v5M16 12v5",
+  "M2 6h8l2 3h10v11H2Z",
+  "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l4 2",
+  "M3 20v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2M13 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M17 4q6 3 0 6M18 14q4 1 4 6",
+  "M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8 11l3 3 5-6",
+  "M12 3 2 21h20ZM12 10v4m0 3v.5",
+  "M9 5l7 7-7 7",
+  "M5 9l7 7 7-7",
+  "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+  "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+  "M3 6h18M3 12h18M3 18h18M8 4v4M16 10v4M9 16v4",
+  "M5 18 18 5M6 5h12v12",
+  "M19 6 6 19M18 19H6V7",
+  "M3 6l9-4 9 4v12l-9 4-9-4ZM3 6l9 5 9-5M12 11v11",
+];
+const icon = (i) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  paths[i] +
+  '"/></svg>';
+
+const settingsGroups = [
+  [
+    "Business",
+    [
+      [
+        "profile",
+        "Company profile",
+        "Business details, GSTIN and registered state",
+        0,
+        "address phone email tax",
+      ],
+      [
+        "invoices",
+        "Invoices",
+        "Logo, paper size and invoice footer",
+        1,
+        "branding A4 A5",
+      ],
+      [
+        "payments",
+        "Payment details",
+        "Bank account, UPI ID and QR code",
+        2,
+        "IFSC branch",
+      ],
+    ],
+  ],
+  [
+    "Workspace",
+    [
+      [
+        "folder",
+        "Data folder",
+        "Open or change the local database folder",
+        3,
+        "location access help",
+      ],
+      [
+        "backup",
+        "Backup & recovery",
+        "Local backups, downloads and recovery points",
+        4,
+        "restore",
+      ],
+      [
+        "users",
+        "Users & access",
+        "Manage team members and roles",
+        5,
+        "staff owner accountant manager",
+      ],
+    ],
+  ],
+  [
+    "Administration",
+    [
+      [
+        "companies",
+        "Company manager",
+        "Switch workspaces or create a company",
+        0,
+        "",
+      ],
+      [
+        "license",
+        "License & activation",
+        "Installation ID, license key and offline activation",
+        6,
+        "trial",
+      ],
+      [
+        "corrections",
+        "Record corrections",
+        "Delete or reverse individual entries",
+        4,
+        "audit cancel",
+      ],
+      [
+        "reset",
+        "Workspace reset",
+        "Clear business data or reset the installation",
+        7,
+        "fresh start reactivate",
+      ],
+    ],
+  ],
+];
+function settingsIndex(query = "") {
+  return (
+    settingsGroups
+      .map(([group, items]) => {
+        const cards = items
+          .filter(
+            ([key, ...terms]) =>
+              ((key !== "reset" && key !== "corrections") ||
+                isSettingsAdmin()) &&
+              [group, key, ...terms]
+                .join(" ")
+                .toLowerCase()
+                .includes(query.trim().toLowerCase()),
+          )
+          .map(
+            ([key, title, desc, id]) =>
+              `<button class="card pref-card" data-pref="${key}"><span class="pref-symbol">${icon(id)}</span><span class="pref-arrow">${icon(8)}</span><strong>${title}</strong><span>${desc}</span></button>`,
+          )
+          .join("");
+        return cards
+          ? `<section><h2 class="eyebrow">${group}</h2><div class="pref-grid">${cards}</div></section>`
+          : "";
+      })
+      .join("") ||
+    '<p role="status">No settings found. Try GST, UPI or backup.</p>'
+  );
+}
+function isSettingsAdmin() {
+  return ["owner", "admin"].includes(
+    String(S.boot.user?.role || "")
+      .trim()
+      .toLowerCase(),
+  );
+}
+window.settingsPage = function () {
+  const key = S.settingsSection;
+  if (key) {
+    const panel = settingsDetail(key);
+    if (panel)
+      return `<div class="pref-detail"><button class="btn" data-pref="">← All settings</button>${panel}</div>`;
+  }
+  return (
+    pageHead(
+      "",
+      "Settings",
+      "Choose a category to open its settings.",
+      `<label class="pref-search">${icon(10)}<input type="search" id="prefSearch" placeholder="Search settings" aria-label="Search settings"></label>`,
+    ) + `<div id="prefIndex">${settingsIndex()}</div>`
+  );
 };
+document.addEventListener("input", (e) => {
+  if (e.target.id === "prefSearch")
+    $("#prefIndex").innerHTML = settingsIndex(e.target.value);
+});
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("#content [data-pref]");
+  if (!button || S.page !== "settings") return;
+  const previous = S.settingsSection;
+  S.settingsSection = button.dataset.pref;
+  renderPage();
+  const target = S.settingsSection
+    ? $(".pref-detail button")
+    : $('[data-pref="' + previous + '"]');
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: S.settingsSection ? "center" : "nearest" });
+});
+function settingsDetail(key) {
+  if ((key === "corrections" || key === "reset") && !isSettingsAdmin())
+    return "";
+  if (key === "corrections") return window.adminCorrectionPanel();
+
+  const c = S.boot.company,
+    users = D().users || [];
+  const admin = isSettingsAdmin();
+  const lic = S.boot.license || { state: "unlicensed", label: "Not activated" };
+  const licPayload = lic.payload || {};
+  const licActive = lic.state === "active";
+  const companyList = S.boot.companies || [];
+  if (key === "companies")
+    return `<section class="card settings-company-panel"><div class="settings-license-copy"><div class="eyebrow">COMPANY WORKSPACES</div><h2>Company Manager</h2><p>Each company uses a separate database. Switching opens its workspace.</p><div class="form-grid"><div class="field"><label>Active company</label><select id="aarthaCompanySelect" onchange="switchCompanyFromSettings(this.value)">${companyList.map((x) => `<option value="${esc(x.id)}" ${x.active ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div><div class="field"><label>New company name</label><input id="newCompanyName" placeholder="Business name"></div><div class="field"><label>GSTIN (optional)</label><input id="newCompanyGstin" placeholder="GST registration number"></div></div></div><div class="settings-license-actions">${admin ? '<button class="btn primary" onclick="createCompanyFromSettings()">＋ Create new company</button>' : '<span class="module-note">Administrator login required to create companies.</span>'}</div><div class="module-note">Each company gets its own AARTHA_COMPANY_*.json file in your selected data folder. Existing AARTHA_DATA.json is retained as the first company.</div></section>`;
+  if (key === "license")
+    return `<section class="card settings-license-panel"><div class="settings-license-copy"><div class="eyebrow">PRODUCT ACTIVATION · ADMINISTRATOR CONTROL</div><h2>License & Activation</h2><p>New installations include a 7-day offline trial. Share your Installation ID with AARTHA, then paste the one-time license key you receive. Each key can be activated only once on this installation. License details are stored separately in AARTHA_LICENSE.json.</p><div class="settings-license-status"><span class="pill ${licActive ? "paid" : lic.state === "unlicensed" ? "pending" : "unpaid"}">${esc(lic.label || "Not activated")}</span>${lic.reason ? `<span class="module-note">${esc(lic.reason)}</span>` : ""}</div>${licActive ? `<div class="license-facts"><span><b>Edition</b>${esc(licPayload.edition_name || licPayload.edition_code || "—")}</span><span><b>License ID</b>${esc(licPayload.license_id || "—")}</span><span><b>Registered to</b>${esc(licPayload.company_name || "—")}</span><span><b>Validity</b>${licPayload.expires_at ? esc(new Date(licPayload.expires_at).toLocaleDateString("en-IN")) : "Perpetual"}</span></div><div class="module-note">Installation ID: <b>${esc(lic.installation_id || "—")}</b> <button class="btn sm" onclick="copyAarthaInstallationId('${esc(lic.installation_id || "")}')">Copy ID</button></div>` : `<div class="module-note">Installation ID: <b>${esc(lic.installation_id || "Created when the computer data folder is selected")}</b> <button class="btn sm" onclick="copyAarthaInstallationId('${esc(lic.installation_id || "")}')">Copy ID</button></div>`}</div><div class="settings-license-actions">${admin ? `<div class="field full"><label>License key</label><textarea id="aarthaLicenseKey" rows="3" placeholder="Paste the AARTHA license key provided by your AARTHA administrator"></textarea></div><button class="btn primary" onclick="activateAarthaLicenseKey()">Activate license key</button><button class="btn" onclick="downloadLicenseRequest()">Download activation request (optional)</button><button class="btn" onclick="chooseLicenseFile()">Import signed license file (alternative)</button><input id="aarthaLicenseFile" type="file" accept=".json,application/json" hidden onchange="importAarthaLicense(this)">` : `<span class="module-note">Administrator login required to manage activation.</span>`}</div></section>`;
+  if (key === "reset")
+    return `<section class="card settings-reset-panel"><div class="settings-reset-copy"><div class="eyebrow">DATA MANAGEMENT · ADMINISTRATOR ONLY</div><h2>Clear Data / Fresh Start</h2><p>Clear operational business records and imported/custom masters to start a fresh workspace. Company identity, administrator and staff login accounts, selected data folder and license information are retained.</p><span class="settings-reset-hint">${admin ? "Administrator access enabled · Full backup and password confirmation required" : "Administrator login required · This control is unavailable to staff and manager accounts"}</span></div><div class="settings-reset-action">${admin ? '<button class="btn danger" onclick="openFactoryReset()">Clear Data / Fresh Start</button><button class="btn danger" style="margin-top:8px" onclick="openCompleteReset()">Complete Reset & Re-activate</button>' : '<button class="btn" disabled title="Administrator login required">Admin login required</button>'}</div><p class="module-note">Complete Reset clears the active company profile and its records, removes the current activation, and lets you enter a new company identity and activate a new license. Other company files remain untouched.</p></section>`;
+  if (key === "folder")
+    return `<div class="card settings-card"><h3>Computer data folder</h3><p>Each company has its own AARTHA company database file in this selected folder. Successful saves are written to the active company's computer file before the Chrome recovery cache is updated.</p><div class="path-box">${esc(S.boot.data_folder)}</div><div class="actions"><button class="btn primary" onclick="changeDataFolder()">Change database folder</button><button class="btn" onclick="openDataFolder()">Open folder</button></div><p class="module-note" style="margin-top:10px">If Chrome permission is cleared, select this same folder again at sign-in. The database remains on the computer. Do not open the same live file concurrently from multiple computers.</p></div>`;
+  if (key === "backup")
+    return `<div class="card settings-card"><h3>Backup & recovery</h3><p>Create a portable AARTHA backup. Keep an additional copy on a separate drive.</p><div class="actions"><button class="btn primary" onclick="createBackup()">Create local backup</button><button class="btn" onclick="downloadBackup()">Download backup</button><button class="btn" onclick="openRecoveryPoints()">View recovery points</button></div><p class="module-note" style="margin-top:10px">Automatic recovery points are also retained in the local recovery vault. They are not a substitute for a separate backup.</p></div>`;
+  if (key === "users")
+    return `<div class="card settings-card"><h3>Users & access</h3><p>The initial Owner account is the AARTHA administrator. Staff, Manager and Accountant accounts cannot perform a factory reset.</p>${table(
+      ["User", "Role", "Status"],
+      users.map(
+        (x) =>
+          `<tr><td><strong>${esc(x.display_name)}</strong><div class="module-note">${esc(x.username)}</div></td><td>${esc(x.role)}</td><td>${x.active ? "Active" : "Disabled"}</td></tr>`,
+      ),
+    )}<button class="btn sm" style="margin-top:10px" onclick="openSimple('user')">＋ Add user</button></div>`;
+
+  function form(title, help, fields) {
+    return `<section class="card settings-card"><h3>${title}</h3><p>${help}</p><form id="companyForm" class="form-grid">${fields}<div class="field full"><button class="btn primary" type="submit">Save changes</button></div></form></section>`;
+  }
+  if (key === "profile")
+    return form(
+      "Company profile",
+      "Your registered state determines the GST split on invoices.",
+      `${field("Business name", "name", "text", c.name)}${field("GSTIN", "gstin", "text", c.gstin)}${field("Phone", "phone", "text", c.phone)}${field("Email", "email", "email", c.email)}<div class="field full"><label>Address</label><textarea name="address">${esc(c.address)}</textarea></div>${selectField("Registered business state", "state", stateOptions(), c.state || "")}`,
+    );
+  if (key === "invoices")
+    return form(
+      "Invoices",
+      "Customize the appearance of printed sales invoices.",
+      `<div class="field full"><label>Company logo for bills</label><input type="file" name="company_logo_file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPG or WebP · up to 1 MB. Used on printed sales invoices.</small>${c.company_logo_data ? `<div class="brand-preview"><img src="${c.company_logo_data}" alt="Current company logo"><label><input type="checkbox" name="remove_company_logo" value="1"> Remove current logo</label></div>` : ""}</div><div class="field"><label>Invoice paper size</label><select name="invoice_paper_size"><option value="A4" ${!c.invoice_paper_size || c.invoice_paper_size === "A4" ? "selected" : ""}>A4</option><option value="A5" ${c.invoice_paper_size === "A5" ? "selected" : ""}>A5</option></select></div>${field("Invoice footer message", "invoice_footer", "text", c.invoice_footer || "Thank you for your business.")}`,
+    );
+  if (key === "payments")
+    return form(
+      "Payment details",
+      "These details appear on sales invoices.",
+      `<div class="field full"><label>Payment QR code</label><input type="file" name="payment_qr_file" accept="image/png,image/jpeg,image/webp"><small>Upload your bank / UPI QR image · up to 1 MB. It will appear on the customer's sales invoice.</small>${c.payment_qr_data ? `<div class="brand-preview"><img src="${c.payment_qr_data}" alt="Current payment QR"><label><input type="checkbox" name="remove_payment_qr" value="1"> Remove current QR code</label></div>` : ""}</div><div class="form-section full">Bank & UPI details shown on sales invoices</div>${field("Account holder name", "bank_account_name", "text", c.bank_account_name || "")}${field("Bank name", "bank_name", "text", c.bank_name || "")}${field("Account number", "bank_account_number", "text", c.bank_account_number || "")}${field("IFSC code", "bank_ifsc", "text", c.bank_ifsc || "")}${field("Branch", "bank_branch", "text", c.bank_branch || "")}${field("UPI ID", "upi_id", "text", c.upi_id || "")}`,
+    );
+}
 
 // Enrich account groups and state options in inline party dialogs where the standalone master is created.
 const originalOpenSimple=window.openSimple;
