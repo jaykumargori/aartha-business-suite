@@ -227,3 +227,74 @@
   .settings-company-panel .settings-license-actions .btn{width:100%}
   .settings-license-panel{padding:16px}
 }
+
+
+/* AARTHA v1.3.7 — dark navy sidebar from the latest Mac extension build.
+   Presentation-only: keep the existing light workspace and app behaviour. */
+.sidebar{
+  background:#102B4C;
+  border-right:1px solid #294B6B;
+  padding:20px 13px 14px;
+}
+.sidebar .brand{padding:4px 10px 22px}
+.sidebar .brand b{color:#FFFFFF!important;font-size:18px;letter-spacing:3.2px}
+.sidebar .brand small{color:#C6D7E8!important;font-size:9px;letter-spacing:1.55px}
+.sidebar .company-switch{
+  background:#1B4168;
+  border:1px solid #3B6388;
+  border-radius:12px;
+  padding:12px;
+  margin:0 4px 19px;
+}
+.sidebar .company-switch strong{color:#FFFFFF!important;font-size:12px}
+.sidebar .company-switch small{color:#D2E0ED!important;font-size:10px}
+.sidebar .company-dot{background:#39D0A4;box-shadow:0 0 0 4px rgba(57,208,164,.16)}
+.sidebar .chev{color:#D7E4F0!important}
+.sidebar .nav-label{
+  color:#B8CDE1!important;
+  font-size:10.5px;
+  font-weight:800;
+  letter-spacing:1.25px;
+  padding:15px 11px 7px;
+}
+.sidebar #nav .nav-item{
+  color:#E1EAF4!important;
+  font-size:13.25px;
+  font-weight:600;
+  min-height:41px;
+  height:auto;
+  padding:8px 11px;
+  gap:11px;
+  border-radius:9px;
+  margin:3px 0;
+  line-height:1.3;
+}
+.sidebar #nav .nav-item span{color:#C0D4E8!important;font-size:16px}
+.sidebar #nav .nav-item:hover{background:#214B73;color:#FFFFFF!important}
+.sidebar #nav .nav-item:hover span{color:#FFFFFF!important}
+.sidebar #nav .nav-item.active{
+  background:#2A5A85;
+  color:#FFFFFF!important;
+  font-weight:720;
+  box-shadow:inset 3px 0 #54D6F5;
+}
+.sidebar #nav .nav-item.active span{color:#8DE8FA!important}
+.sidebar .sidebar-bottom{border-top:1px solid #365675;padding:14px 6px 1px}
+.sidebar .user-avatar{background:#DDEEFF;color:#123F68;width:35px;height:35px;font-size:11px}
+.sidebar .user-meta b{color:#FFFFFF!important;font-size:11.5px}
+.sidebar .user-meta small{color:#D2DEEA!important;font-size:10.5px}
+.sidebar .logout,.sidebar .icon-button{
+  color:#F0F6FC!important;
+  border:1px solid #456A8D!important;
+  background:#1A4167!important;
+  border-radius:9px;
+}
+.sidebar .icon-button:hover{background:#285579!important}
+.sidebar button:focus-visible,.sidebar a:focus-visible{
+  outline:3px solid #8DE8FA;
+  outline-offset:2px;
+}
+@media(max-width:760px){
+  .sidebar #nav .nav-item{font-size:13.5px}
+  .sidebar .nav-label{font-size:10.5px}
+}
