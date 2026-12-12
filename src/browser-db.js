@@ -8,6 +8,111 @@ const LICENSE_PUBLIC_KEY_SPKI='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+93gJTfEhaTmx
 const LICENSE_KEY_ID='AARTHA-2026-P256-01';
 function isOwnerRole(role){return String(role||'').trim().toLowerCase()==='owner';}
 function isAdminRole(role){const r=String(role||'').trim().toLowerCase();return r==='owner'||r==='admin';}
+
+const ACCESS_MODULES=['sales','purchases','quotations','inventory','service','crm','expenses','loans','investments','accounts','attendance','tasks','insurance','mediclaim','reports','data'];
+const ACCESS_ACTIONS=['view','create','edit','delete','approve','print','export'];
+const ACCESS_ROLES=['Owner','Admin','Manager','Accountant','Sales Executive','Service Staff','Inventory Staff','Staff','Custom Role'];
+const accessRoleKey=role=>String(role||'Staff').trim().toLowerCase();
+function defaultAccessControl(){
+ const modules=Object.fromEntries(ACCESS_MODULES.map(k=>[k,true]));
+ const roles={};
+ for(const role of ACCESS_ROLES){const m={};for(const mod of ACCESS_MODULES){m[mod]=Object.fromEntries(ACCESS_ACTIONS.map(a=>[a,false]))}roles[accessRoleKey(role)]=m}
+ const grant=(role,mods,actions)=>{for(const mod of mods)for(const action of actions)roles[accessRoleKey(role)][mod][action]=true};
+ const all=ACCESS_ACTIONS;
+ grant('Owner',ACCESS_MODULES,all);grant('Admin',ACCESS_MODULES,all);
+ grant('Manager',ACCESS_MODULES,['view','create','edit','approve','print','export']);
+ grant('Accountant',['sales','purchases','crm','expenses','loans','investments','accounts','reports'],['view','create','edit','approve','print','export']);
+ grant('Sales Executive',['sales','quotations','crm','tasks'],['view','create','edit','print']);
+ grant('Service Staff',['service','inventory','tasks'],['view','create','edit','print']);
+ grant('Inventory Staff',['inventory','purchases'],['view','create','edit','print','export']);
+ grant('Staff',['service','tasks','attendance'],['view','create','edit']);
+ return {modules,roles};
+}
+function ensureAccessControl(){
+ const defaults=defaultAccessControl();
+ if(!state.access_control||typeof state.access_control!=='object')state.access_control=defaults;
+ const cfg=state.access_control;
+ if(!cfg.modules||typeof cfg.modules!=='object')cfg.modules={};
+ if(!cfg.roles||typeof cfg.roles!=='object')cfg.roles={};
+ for(const mod of ACCESS_MODULES)if(typeof cfg.modules[mod]!=='boolean')cfg.modules[mod]=true;
+ for(const role of ACCESS_ROLES){const key=accessRoleKey(role);if(!cfg.roles[key])cfg.roles[key]=structuredClone(defaults.roles[key]);else for(const mod of ACCESS_MODULES){if(!cfg.roles[key][mod])cfg.roles[key][mod]={};for(const action of ACCESS_ACTIONS)if(typeof cfg.roles[key][mod][action]!=='boolean')cfg.roles[key][mod][action]=defaults.roles[key][mod][action]}} 
+ return cfg;
+}
+function userCanAccess(user,module,action='view'){
+ const cfg=ensureAccessControl();if(!ACCESS_MODULES.includes(module)||cfg.modules[module]!==true)return false;
+ const role=accessRoleKey(user?.role);
+ if(role==='owner'||role==='admin')return true;
+ const base=cfg.roles[role]||cfg.roles.staff||{};
+ let allowed=base[module]?.[action]===true;
+ const override=user?.permission_overrides?.[module]?.[action];
+ if(override==='allow'||override===true)allowed=true;
+ if(override==='deny'||override===false)allowed=false;
+ return allowed;
+}
+function requireAdminAccess(){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Owner or Admin access is required.')}
+function auditAccessChange(action,before,after,reason=''){
+ push('audit_logs',{entity_type:'access_control',entity_id:0,action,reason:String(reason||''),before:structuredClone(before||{}),after:structuredClone(after||{}),changed_by:sessionUser?.display_name||sessionUser?.username||'User',changed_at:now()});
+}
+function moduleForApi(path,body={}){
+ if(path==='/api/admin/delete-entry'){
+  const t=String(body.table||'');return ({sales:'sales',purchases:'purchases',quotations:'quotations',expenses:'expenses',loans:'loans',loan_schedule:'loans',loan_payments:'loans',investments:'investments',investment_flows:'investments',service_jobs:'service',service_job_parts:'service',service_job_events:'service',products:'inventory',serials:'inventory',stock_movements:'inventory',inventory_adjustments:'inventory',customers:'crm',vendors:'crm',employees:'attendance',attendance:'attendance',tasks:'tasks',policies:'insurance',accounts:'accounts',account_groups:'accounts',journal_entries:'accounts',journal_lines:'accounts'})[t]||null;
+ }
+ if(path==='/api/import-csv')return body.kind==='products'?'inventory':'crm';
+ if(path==='/api/reminders/action'){const k=String(body.key||'');return k.startsWith('policy:')?(k.toLowerCase().includes('mediclaim')?'mediclaim':'insurance'):k.startsWith('emi:')?'loans':k.startsWith('receivable:')?'sales':'tasks'}
+ if(path==='/api/policies'||/^\/api\/policies\//.test(path)){
+  let type=String(body.policy_type||'').toLowerCase();const m=path.match(/\/(\d+)$/);if(!type&&m)type=String(row('policies',Number(m[1]))?.policy_type||'').toLowerCase();return type.includes('mediclaim')?'mediclaim':'insurance';
+ }
+ if(/^\/api\/(sales|sale-items|sales\/)/.test(path))return 'sales';
+ if(/^\/api\/(purchases|purchase-items|purchases\/)/.test(path))return 'purchases';
+ if(/^\/api\/quotations/.test(path))return 'quotations';
+ if(/^\/api\/(service-jobs|service-job)/.test(path))return 'service';
+ if(/^\/api\/expenses/.test(path))return 'expenses';
+ if(/^\/api\/(loans|loan-schedule|loan-payments)/.test(path))return 'loans';
+ if(/^\/api\/(investments|investment-flows)/.test(path))return 'investments';
+ if(/^\/api\/(products|serials|stock|inventory)/.test(path))return 'inventory';
+ if(/^\/api\/(customers|vendors)/.test(path))return 'crm';
+ if(/^\/api\/(employees|attendance)/.test(path))return 'attendance';
+ if(/^\/api\/tasks/.test(path))return 'tasks';
+ if(/^\/api\/(accounts|account-groups|journal)/.test(path))return 'accounts';
+ if(/^\/api\/(tally|import-csv)/.test(path))return 'data';
+ if(/^\/api\/reports/.test(path))return 'reports';
+ return null;
+}
+function actionForApi(method,path){
+ if(path==='/api/admin/delete-entry')return 'delete';
+ if(method==='GET')return 'view';
+ if(method==='PATCH'||method==='PUT'||method==='DELETE')return method==='DELETE'?'delete':'edit';
+ if(method==='POST'&&/(receipt|payment|cancel|reverse|edit|update|approve)/i.test(path))return 'edit';
+ return 'create';
+}
+function enforceModuleApiAccess(path,method,body){
+ if(!sessionUser)return;
+ const module=moduleForApi(path,body||{});if(!module)return;
+ const action=actionForApi(method,path);
+ if(!userCanAccess(sessionUser,module,action))throw new Error('Access denied: '+module+' · '+action+' permission is not enabled for your account.');
+}
+function userBootData(){
+ const d=bootData(),can=m=>userCanAccess(sessionUser,m,'view');
+ if(!can('sales')){d.sales=[];d.sale_items=[]}
+ if(!can('purchases')){d.purchases=[];d.purchase_items=[]}
+ if(!can('quotations')){d.quotations=[];d.quotation_items=[]}
+ if(!can('service')){d.service_jobs=[];d.service_job_events=[];d.service_job_parts=[]}
+ if(!can('expenses'))d.expenses=[];
+ if(!can('loans')){d.loans=[];d.loan_schedule=[];d.loan_payments=[]}
+ if(!can('investments')){d.investments=[];d.investment_flows=[]}
+ if(!can('attendance')){d.employees=[];d.attendance=[]}
+ if(!can('tasks')){d.tasks=[];d.reminder_actions=[]}
+ if(!can('insurance')&&!can('mediclaim'))d.policies=[];
+ else d.policies=(d.policies||[]).filter(x=>String(x.policy_type||'').toLowerCase().includes('mediclaim')?can('mediclaim'):can('insurance'));
+ if(!can('inventory')&&!can('sales')&&!can('purchases')&&!can('service')){d.products=[];d.serials=[];d.stock_movements=[];d.inventory_adjustments=[]}
+ if(!can('crm')&&!can('sales')&&!can('purchases')&&!can('service')){d.customers=[];d.vendors=[]}
+ else {if(!can('crm')&&!can('sales')&&!can('service'))d.customers=[];if(!can('crm')&&!can('purchases'))d.vendors=[]}
+ if(!can('accounts')&&!can('sales')&&!can('purchases')&&!can('expenses')&&!can('loans')&&!can('investments')){d.accounts=[];d.account_groups=[];d.journal_entries=[];d.journal_lines=[]}
+ if(!can('sales')&&!can('purchases'))d.payments=[];
+ if(!isAdminRole(sessionUser?.role))d.users=[];
+ if(!isAdminRole(sessionUser?.role))d.audit_logs=(d.audit_logs||[]).filter(x=>x.entity_type!=='access_control');
+ return d;
+}
 const key='workspace';
 const tables=['customers','vendors','products','sales','sale_items','purchases','purchase_items','payments','serials','stock_movements','quotations','quotation_items','expenses','loans','loan_schedule','loan_payments','investments','investment_flows','employees','attendance','tasks','policies','service_jobs','accounts','account_groups','journal_entries','journal_lines','tally_import_log','tally_imported_vouchers','reminder_actions','challans','users','service_job_events','service_job_parts','inventory_adjustments','audit_logs'];
 const money=n=>Math.round((Number(n)||0)*100)/100;
@@ -25,7 +130,7 @@ const defaultGroups=[
 const defaultAccounts=[
 ['Cash','Cash-in-Hand','Cash','Dr'],['Bank - Main','Bank Accounts','Bank','Dr'],['Accounts Receivable','Sundry Debtors','Current Asset','Dr'],['Inventory','Stock-in-Hand','Current Asset','Dr'],['Input GST','Duties & Taxes','Current Asset','Dr'],['Input CGST','Duties & Taxes','Current Asset','Dr'],['Input SGST','Duties & Taxes','Current Asset','Dr'],['Input IGST','Duties & Taxes','Current Asset','Dr'],['Accounts Payable','Sundry Creditors','Current Liability','Cr'],['Sales','Sales Accounts','Income','Cr'],['Service Income','Sales Accounts','Income','Cr'],['Output GST','Duties & Taxes','Current Liability','Cr'],['Output CGST','Duties & Taxes','Current Liability','Cr'],['Output SGST','Duties & Taxes','Current Liability','Cr'],['Output IGST','Duties & Taxes','Current Liability','Cr'],['Purchase / Service Expense','Purchase Accounts','Expense','Dr'],['Cost of Goods Sold','Direct Expenses','Expense','Dr'],['Interest Expense','Indirect Expenses','Expense','Dr'],['Loan Payable','Loans (Liability)','Liability','Cr'],['Investments','Investments','Asset','Dr'],['Investor Capital','Capital Account','Capital','Cr'],['Opening Balance Difference','Capital Account','Capital','Cr'],['Discount Allowed','Indirect Expenses','Expense','Dr'],['Discount Received','Indirect Incomes','Income','Cr']];
 const fresh=()=>{const o={schema:'aartha-browser-db',version:2,revision:0,updated_at:now(),company:{id:1,name:'NEXT IT | THE TECH STORE',gstin:'',phone:'',email:'',address:'',state:'',currency:'INR'}};tables.forEach(t=>o[t]=[]);o.account_groups=defaultGroups.map((x,i)=>({...x,id:i+1}));o.accounts=defaultAccounts.map((x,i)=>({id:i+1,name:x[0],group_name:x[1],type:x[2],normal_balance:x[3],opening_balance:0,opening_side:x[3],is_system:true}));return o};
-function migrateState(){tables.forEach(t=>{if(!Array.isArray(state[t]))state[t]=[]});if(!Array.isArray(state.account_groups)||!state.account_groups.length)state.account_groups=defaultGroups.map((x,i)=>({...x,id:i+1}));for(const x of defaultAccounts){if(!state.accounts.some(a=>String(a.name).toLowerCase()===x[0].toLowerCase()))state.accounts.push({id:nextId('accounts'),name:x[0],group_name:x[1],type:x[2],normal_balance:x[3],opening_balance:0,opening_side:x[3],is_system:true});}state.version=2;}
+function migrateState(){tables.forEach(t=>{if(!Array.isArray(state[t]))state[t]=[]});if(!Array.isArray(state.account_groups)||!state.account_groups.length)state.account_groups=defaultGroups.map((x,i)=>({...x,id:i+1}));for(const x of defaultAccounts){if(!state.accounts.some(a=>String(a.name).toLowerCase()===x[0].toLowerCase()))state.accounts.push({id:nextId('accounts'),name:x[0],group_name:x[1],type:x[2],normal_balance:x[3],opening_balance:0,opening_side:x[3],is_system:true});}ensureAccessControl();state.version=2;}
 function openIDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE)};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error('AARTHA local storage could not be opened.'))})}
 function get(k){if(useLocalStorage){try{return Promise.resolve(JSON.parse(localStorage.getItem('aartha:'+k)||'null'))}catch(e){return Promise.reject(e)}}return new Promise((resolve,reject)=>{const t=idb.transaction(STORE,'readonly'),r=t.objectStore(STORE).get(k);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function put(k,v){if(useLocalStorage){try{if(k==='folderHandle')return Promise.resolve();localStorage.setItem('aartha:'+k,JSON.stringify(v));return Promise.resolve()}catch(e){return Promise.reject(new Error('AARTHA local storage is full or unavailable. Download a backup and remove old test data. '+e.message))}}return new Promise((resolve,reject)=>{const t=idb.transaction(STORE,'readwrite');t.objectStore(STORE).put(v,k);t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error('Local database save failed.'))})}
@@ -694,10 +799,36 @@ if(['expired','invalid','not-yet-valid','trial-expired'].includes(licenseStatus.
 if(method==='GET'&&path==='/api/license/status')return licenseStatus;
 if(method==='POST'&&path==='/api/license/request')return await createLicenseRequest();
 if(method==='POST'&&path==='/api/license/activate')return await activateLicense(body?.license);
-if(method==='GET'&&path==='/api/status')return {setup_required:!state.users.length,data_folder:folderLabel(),database_file:activeDataFileName,license_file:'AARTHA_LICENSE.json',license:await getLicenseStatus(),storage_mode:dirHandle&&await permission(dirHandle,false)?'computer-file-primary':'computer-folder-required'};if(method==='GET'&&path==='/api/bootstrap'){if(!sessionUser)throw new Error('Please sign in.');return {company:state.company||{name:'Your Business'},companies:companyRegistry.map(x=>({...x,active:x.id===activeCompanyId})),active_company_id:activeCompanyId,metrics:metrics(),data:bootData(),data_folder:folderLabel(),license:await getLicenseStatus(),user:{id:sessionUser.id,username:sessionUser.username,display_name:sessionUser.display_name,role:sessionUser.role}}}
+if(method==='GET'&&path==='/api/status')return {setup_required:!state.users.length,data_folder:folderLabel(),database_file:activeDataFileName,license_file:'AARTHA_LICENSE.json',license:await getLicenseStatus(),storage_mode:dirHandle&&await permission(dirHandle,false)?'computer-file-primary':'computer-folder-required'};if(method==='GET'&&path==='/api/bootstrap'){if(!sessionUser)throw new Error('Please sign in.');return {company:state.company||{name:'Your Business'},companies:companyRegistry.map(x=>({...x,active:x.id===activeCompanyId})),active_company_id:activeCompanyId,metrics:metrics(),data:userBootData(),data_folder:folderLabel(),license:await getLicenseStatus(),user:{id:sessionUser.id,username:sessionUser.username,display_name:sessionUser.display_name,role:sessionUser.role,permissions:{modules:structuredClone(ensureAccessControl().modules)}}}
 if(method==='POST'&&path==='/api/setup'){if(!dirHandle||!(await permission(dirHandle,false)))throw new Error('First choose an AARTHA data folder on this computer. The company database must be saved there before setup.');if(state.users.length)throw new Error('Setup has already been completed.');const username=String(body.username||'admin').trim().toLowerCase(),password=String(body.password||'');if(username.length<3||password.length<10||!body.company_name)throw new Error('Enter company name, username (3+ characters) and password (10+ characters).');const hp=await hashPassword(password);const id=push('users',{username,password_hash:hp.digest,salt:hp.salt,role:'Owner',display_name:body.display_name||'Owner',active:1,created_at:now()});state.company={id:1,name:body.company_name,gstin:body.gstin||'',phone:body.phone||'',email:body.email||'',address:body.address||'',state:body.state||'',currency:'INR'};sessionUser=row('users',id);sessionStorage.setItem('aartha-session',String(id));await persist();return {ok:true}}
 if(method==='POST'&&path==='/api/login'){if(!dirHandle||!(await permission(dirHandle,false)))throw new Error('Reconnect your AARTHA computer data folder before signing in. Your data remains in that folder; select it again to continue.');const u=state.users.find(x=>x.username===String(body.username||'').trim().toLowerCase()&&x.active!==0);if(!u||!(await checkPassword(String(body.password||''),u)))throw new Error('Username or password is incorrect.');sessionUser=u;sessionStorage.setItem('aartha-session',String(u.id));return {ok:true}}
 if(method==='POST'&&path==='/api/logout'){sessionUser=null;sessionStorage.removeItem('aartha-session');return {ok:true}}
+
+if(method==='GET'&&path==='/api/access-control'){
+ requireAdminAccess();const cfg=ensureAccessControl();return {config:structuredClone(cfg),users:(state.users||[]).map(({password_hash,salt,...u})=>u),audit:(state.audit_logs||[]).filter(x=>x.entity_type==='access_control').slice().reverse().slice(0,100)};
+}
+if(method==='POST'&&path==='/api/access-control'){
+ requireAdminAccess();const old=structuredClone(ensureAccessControl()),incoming=body?.config||body||{},next=defaultAccessControl();
+ for(const mod of ACCESS_MODULES)next.modules[mod]=typeof incoming.modules?.[mod]==='boolean'?incoming.modules[mod]:old.modules[mod]!==false;
+ for(const role of ACCESS_ROLES){const key=accessRoleKey(role);if(key==='owner'||key==='admin'){next.roles[key]=old.roles[key]||next.roles[key];continue}for(const mod of ACCESS_MODULES)for(const action of ACCESS_ACTIONS){const v=incoming.roles?.[key]?.[mod]?.[action];next.roles[key][mod][action]=typeof v==='boolean'?v:(old.roles[key]?.[mod]?.[action]===true)}}
+ state.access_control=next;auditAccessChange('MODULES_AND_ROLE_PERMISSIONS_UPDATED',old,next,String(body?.reason||''));await persist();return {ok:true,config:structuredClone(next)};
+}
+const userAccessMatch=path.match(/^\/api\/users\/(\d+)$/);
+if(method==='PATCH'&&userAccessMatch){
+ requireAdminAccess();const target=row('users',Number(userAccessMatch[1]));if(!target)throw new Error('User not found.');
+ if(isOwnerRole(target.role))throw new Error('The Owner account is protected and cannot be disabled or reassigned.');
+ if(!isOwnerRole(sessionUser.role)&&accessRoleKey(target.role)==='admin')throw new Error('Only the Owner can manage an Admin account.');
+ const before={display_name:target.display_name,username:target.username,role:target.role,active:target.active,permission_overrides:structuredClone(target.permission_overrides||{})};
+ if(body.display_name!==undefined)target.display_name=String(body.display_name||'').trim()||target.display_name;
+ if(body.username!==undefined){const u=String(body.username||'').trim().toLowerCase();if(u.length<3)throw new Error('Username must contain at least 3 characters.');if(state.users.some(x=>x.id!==target.id&&x.username===u))throw new Error('That username is already in use.');target.username=u}
+ if(body.role!==undefined){const role=String(body.role||'Staff').trim();if(!ACCESS_ROLES.includes(role)||role==='Owner')throw new Error('Choose a supported non-owner role.');if(role==='Admin'&&!isOwnerRole(sessionUser.role))throw new Error('Only the Owner can assign Admin access.');target.role=role}
+ if(body.active!==undefined)target.active=body.active?1:0;
+ if(body.permission_overrides!==undefined){const clean={};for(const mod of ACCESS_MODULES){const src=body.permission_overrides?.[mod];if(!src)continue;clean[mod]={};for(const action of ACCESS_ACTIONS){const v=src[action];if(['allow','deny'].includes(v))clean[mod][action]=v}}target.permission_overrides=clean}
+ if(body.password){const pw=String(body.password);if(pw.length<10)throw new Error('Password must contain at least 10 characters.');const hp=await hashPassword(pw);target.password_hash=hp.digest;target.salt=hp.salt}
+ const after={display_name:target.display_name,username:target.username,role:target.role,active:target.active,permission_overrides:structuredClone(target.permission_overrides||{})};
+ auditAccessChange('USER_UPDATED',before,after,String(body.reason||''));await persist();return {ok:true,user:after};
+}
+enforceModuleApiAccess(path,method,body);
 if(method==='POST'&&path==='/api/reminders/action'){if(!sessionUser)throw new Error('Please sign in.');const action=String(body.action||''),key=String(body.key||'');if(!key)throw new Error('Reminder reference is missing.');if(action==='done'){const id=Number(body.record_id||0),task=row('tasks',id);if(!task)throw new Error('Task not found.');task.status='Done';task.completed_at=now();await persist();return {ok:true}}if(!['handled','snooze'].includes(action))throw new Error('Unsupported reminder action.');let rec=state.reminder_actions.find(x=>x.reminder_key===key);if(!rec){rec={id:nextId('reminder_actions'),reminder_key:key};state.reminder_actions.push(rec)}rec.action=action;rec.updated_at=now();if(action==='handled'){rec.handled_at=now();rec.snooze_until=''}else{const until=new Date();until.setDate(until.getDate()+7);rec.snooze_until=new Date(until.getTime()-until.getTimezoneOffset()*60000).toISOString().slice(0,10);rec.handled_at=''}await persist();return {ok:true,snooze_until:rec.snooze_until||null}}
 if(method==='POST'&&path==='/api/admin/delete-entry'){await saveRecoverySnapshot('before-admin-delete',true);const r=adminDeleteEntry(String(body.table||''),Number(body.id),String(body.reason||''));await persist();return r}
 if(method==='POST'&&path==='/api/factory-reset/backup'){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Administrator login required to prepare a factory reset.');const file=await createBackupFile();lastSafetyBackupAt=Date.now();return {ok:true,file}}
@@ -756,7 +887,7 @@ if(method==='POST'&&path==='/api/investments/flow'){
  }else throw new Error('Select a supported investment transaction.');
  push('investment_flows',{investment_id:inv.id,flow_date:dt,flow_type:kind,amount,quantity:body._recorded_sold_quantity||null,cost_basis:body._recorded_cost_basis||null,account_name:acc,reference:body.reference||'',notes:body.notes||''});await persist();return {ok:true,principal_outstanding:inv.principal_outstanding||0,actual_return:inv.actual_return||0,current_value:inv.current_value||0,remaining_quantity:inv.quantity||0,status:inv.status};
 }
-if(method==='POST'&&path==='/api/users'){if(!isOwnerRole(sessionUser?.role))throw new Error('Only Owner can add users.');const username=String(body.username||'').trim().toLowerCase(),pw=String(body.password||'');if(username.length<3||pw.length<10)throw new Error('Username 3+ characters and password 10+ characters.');const hp=await hashPassword(pw);const id=push('users',{username,password_hash:hp.digest,salt:hp.salt,role:body.role||'Staff',display_name:body.display_name||username,active:1,created_at:now()});await persist();return {id}}
+if(method==='POST'&&path==='/api/users'){requireAdminAccess();const username=String(body.username||'').trim().toLowerCase(),pw=String(body.password||''),role=String(body.role||'Staff').trim();if(username.length<3||pw.length<10)throw new Error('Username 3+ characters and password 10+ characters.');if(state.users.some(x=>x.username===username))throw new Error('That username is already in use.');if(!ACCESS_ROLES.includes(role)||role==='Owner')throw new Error('Choose a supported non-owner role.');if(role==='Admin'&&!isOwnerRole(sessionUser.role))throw new Error('Only the Owner can create an Admin account.');const hp=await hashPassword(pw);const id=push('users',{username,password_hash:hp.digest,salt:hp.salt,role,display_name:String(body.display_name||username).trim(),active:1,permission_overrides:{},created_at:now()});auditAccessChange('USER_CREATED',{}, {id,username,display_name:body.display_name||username,role,active:1});await persist();return {id}}
 if(method==='POST'&&path==='/api/tally/commit'){const r=commitTallyImport(body||{});await persist();return r}
 if(method==='GET'&&path==='/api/tally/export/masters')return exportTallyMasters();
 if(method==='GET'&&path==='/api/tally/export/vouchers')return exportTallyVouchers();
