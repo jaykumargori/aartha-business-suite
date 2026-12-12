@@ -168,10 +168,24 @@ async function check(chrome, demo) {
   // Company module activation, role permissions, per-user overrides and audit history.
   const access = await db.api("/api/access-control");
   const config = access.config;
+  const existingPolicy = await db.api("/api/policies", "POST", {
+    policy_type: "Mediclaim",
+    policy_name: "Preserved Mediclaim Test",
+    sum_insured: 500000,
+    premium: 12000,
+  });
   config.modules.mediclaim = false;
   config.roles.staff.expenses.view = true;
   config.roles.staff.expenses.create = true;
   await db.api("/api/access-control", "POST", { config, reason: "Test module configuration" });
+  const hiddenModuleBoot = await db.api("/api/bootstrap");
+  assert.equal(hiddenModuleBoot.data.policies.some((x) => x.id === existingPolicy.id), false);
+  config.modules.mediclaim = true;
+  await db.api("/api/access-control", "POST", { config, reason: "Verify module data retention" });
+  const restoredModuleBoot = await db.api("/api/bootstrap");
+  assert.equal(restoredModuleBoot.data.policies.some((x) => x.id === existingPolicy.id), true);
+  config.modules.mediclaim = false;
+  await db.api("/api/access-control", "POST", { config, reason: "Restore disabled module test state" });
   await assert.rejects(
     db.api("/api/policies", "POST", { policy_type: "Mediclaim", policy_name: "Blocked test" }),
     /Access denied/,
@@ -187,6 +201,16 @@ async function check(chrome, demo) {
   let staffBoot = await db.api("/api/bootstrap");
   assert.equal(staffBoot.user.permissions.modules.expenses, true);
   assert.equal(staffBoot.user.permissions.modules.mediclaim, false);
+  assert.equal(staffBoot.metrics.sales_count, 0);
+  assert.equal(staffBoot.metrics.purchase_count, 0);
+  assert.equal(staffBoot.metrics.receivables, 0);
+  assert.equal(staffBoot.metrics.payables, 0);
+  assert.equal(staffBoot.metrics.cash_bank, 0);
+  assert.equal(staffBoot.data.recent_sales.length, 0);
+  assert.equal(staffBoot.data.recent_purchases.length, 0);
+  assert.ok(staffBoot.data.accounts.every((x) => x.opening_balance === 0 && x.closing_balance === 0));
+  assert.equal(staffBoot.data.journal_entries.length, 0);
+  assert.equal(staffBoot.data.journal_lines.length, 0);
   await db.api("/api/expenses", "POST", {
     amount: 100,
     paid: 100,

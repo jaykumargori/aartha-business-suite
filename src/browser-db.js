@@ -94,8 +94,8 @@ function enforceModuleApiAccess(path,method,body){
 }
 function userBootData(){
  const d=bootData(),can=m=>userCanAccess(sessionUser,m,'view');
- if(!can('sales')){d.sales=[];d.sale_items=[]}
- if(!can('purchases')){d.purchases=[];d.purchase_items=[]}
+ if(!can('sales')){d.sales=[];d.sale_items=[];d.recent_sales=[]}
+ if(!can('purchases')){d.purchases=[];d.purchase_items=[];d.recent_purchases=[]}
  if(!can('quotations')){d.quotations=[];d.quotation_items=[]}
  if(!can('service')){d.service_jobs=[];d.service_job_events=[];d.service_job_parts=[]}
  if(!can('expenses'))d.expenses=[];
@@ -105,10 +105,16 @@ function userBootData(){
  if(!can('tasks')){d.tasks=[];d.reminder_actions=[]}
  if(!can('insurance')&&!can('mediclaim'))d.policies=[];
  else d.policies=(d.policies||[]).filter(x=>String(x.policy_type||'').toLowerCase().includes('mediclaim')?can('mediclaim'):can('insurance'));
+ if(!can('inventory')){d.serials=[];d.stock_movements=[];d.inventory_adjustments=[];d.challans=[]}
  if(!can('inventory')&&!can('sales')&&!can('purchases')&&!can('service')){d.products=[];d.serials=[];d.stock_movements=[];d.inventory_adjustments=[]}
  if(!can('crm')&&!can('sales')&&!can('purchases')&&!can('service')){d.customers=[];d.vendors=[]}
  else {if(!can('crm')&&!can('sales')&&!can('service'))d.customers=[];if(!can('crm')&&!can('purchases'))d.vendors=[]}
- if(!can('accounts')&&!can('sales')&&!can('purchases')&&!can('expenses')&&!can('loans')&&!can('investments')){d.accounts=[];d.account_groups=[];d.journal_entries=[];d.journal_lines=[]}
+ if(!can('accounts')){
+  // Keep only cash/bank account names needed by operational payment forms.
+  // Hide balances, account groups and journal detail unless Accounts access is granted.
+  d.accounts=(d.accounts||[]).filter(a=>['Cash','Bank'].includes(String(a.type||''))).map(a=>({...a,opening_balance:0,debit:0,credit:0,closing_balance:0}));
+  d.account_groups=[];d.journal_entries=[];d.journal_lines=[];
+ }
  if(!can('sales')&&!can('purchases'))d.payments=[];
  if(!isAdminRole(sessionUser?.role))d.users=[];
  if(!isAdminRole(sessionUser?.role))d.audit_logs=(d.audit_logs||[]).filter(x=>x.entity_type!=='access_control');
@@ -521,6 +527,22 @@ function investmentAccruedInterest(inv,asOf=isoToday()){
  return money(Math.max(0,gross-paid));
 }
 function metrics(){const month=isoToday().slice(0,7),sales=state.sales.filter(x=>x.bill_date?.slice(0,7)===month),purs=state.purchases.filter(x=>x.bill_date?.slice(0,7)===month);const partyOpening=(table,normal)=>state[table].reduce((a,x)=>a+(x.opening_side===normal?Number(x.opening_balance||0):-Number(x.opening_balance||0)),0);const balance=(table,parties,normal)=>state[table].reduce((a,x)=>a+Number(x.balance||0),0)+partyOpening(parties,normal);const low=state.products.filter(x=>x.kind==='product'&&Number(x.stock)<=Number(x.reorder_level));let cashbank=0;state.journal_lines.forEach(l=>{const a=row('accounts',l.account_id);if(a&&['Cash','Bank'].includes(a.type))cashbank+=a.normal_balance==='Dr'?Number(l.debit)-Number(l.credit):Number(l.credit)-Number(l.debit)});return {sales_month:money(sales.reduce((a,x)=>a+x.total,0)),purchases_month:money(purs.reduce((a,x)=>a+x.total,0)),receivables:money(balance('sales','customers','Dr')),payables:money(balance('purchases','vendors','Cr')),low_stock:low.length,cash_bank:money(cashbank),sales_count:state.sales.length,purchase_count:state.purchases.length,open_tasks:state.tasks.filter(x=>x.status!=='Done').length,active_loans:state.loans.filter(x=>x.status==='Active').length}}
+function userMetrics(){
+ const all=metrics(),can=m=>userCanAccess(sessionUser,m,'view');
+ return {
+  ...all,
+  sales_month:can('sales')?all.sales_month:0,
+  purchases_month:can('purchases')?all.purchases_month:0,
+  receivables:can('sales')?all.receivables:0,
+  payables:can('purchases')?all.payables:0,
+  low_stock:can('inventory')?all.low_stock:0,
+  cash_bank:can('accounts')?all.cash_bank:0,
+  sales_count:can('sales')?all.sales_count:0,
+  purchase_count:can('purchases')?all.purchase_count:0,
+  open_tasks:can('tasks')?all.open_tasks:0,
+  active_loans:can('loans')?all.active_loans:0
+ };
+}
 function bootData(){const data={};tables.forEach(t=>data[t]=state[t]||[]);data.recent_sales=state.sales.slice(-7).reverse().map(x=>({...x,customer:row('customers',x.customer_id)?.name||''}));data.recent_purchases=state.purchases.slice(-7).reverse().map(x=>({...x,vendor:row('vendors',x.vendor_id)?.name||''}));data.accounts=state.accounts.map(a=>{const lines=state.journal_lines.filter(l=>l.account_id===a.id);return {...a,debit:lines.reduce((s,l)=>s+l.debit,0),credit:lines.reduce((s,l)=>s+l.credit,0),closing_balance:money((a.opening_side==='Dr'?Number(a.opening_balance||0):-Number(a.opening_balance||0))+lines.reduce((s,l)=>s+l.debit-l.credit,0))}});data.serials=state.serials.slice(-300).reverse().map(s=>({...s,product:row('products',s.product_id)?.name||''}));data.payments=state.payments.slice(-200).reverse();data.users=state.users.map(({password_hash,salt,...x})=>x);data.journal_entries=state.journal_entries.slice(-300).reverse();data.loan_payments=state.loan_payments.slice(-300).reverse();data.investment_flows=state.investment_flows.slice(-300).reverse();return data}
 async function createLoan(d){const principal=money(d.principal),rate=Number(d.annual_rate||0),months=Number(d.tenure_months||0),start=d.start_date||isoToday();if(principal<=0||months<=0)throw new Error('Enter principal and tenure.');const r=rate/1200,emi=money(d.emi_amount||(r?principal*r*Math.pow(1+r,months)/(Math.pow(1+r,months)-1):principal/months));if(r&&emi<=money(principal*r))throw new Error('EMI must exceed first month interest.');const id=push('loans',{loan_name:d.loan_name||'Loan',lender:d.lender||'',principal,annual_rate:rate,tenure_months:months,start_date:start,emi_amount:emi,outstanding:principal,next_due_date:start,status:'Active',created_at:now()});let bal=principal;for(let i=1;i<=months;i++){const due=new Date(start+'T12:00:00');due.setMonth(due.getMonth()+i-1);const interest=money(bal*r),princ=money(i===months?bal:Math.min(bal,Math.max(0,emi-interest)));push('loan_schedule',{loan_id:id,installment_no:i,due_date:due.toISOString().slice(0,10),emi_amount:money(princ+interest),principal_due:princ,interest_due:interest,principal_paid:0,interest_paid:0,status:'Pending'});bal=money(Math.max(0,bal-princ))}journal(start,`LOAN-${id}`,`Loan funds received: ${d.loan_name||'Loan'}`,[[d.receiving_account||'Bank - Main','Bank',principal,0],['Loan Payable','Liability',0,principal]]);return {id,emi_amount:emi,next_due_date:start,outstanding:principal}}
 function createSimple(table,d){const dt=d.date||isoToday();if(table==='quotations'){if(!d.items?.length)throw new Error('Add at least one quotation item.');let sub=0,tax=0;d.items.forEach(x=>{const b=money(Number(x.qty)*Number(x.rate)),t=money(b*Number(x.gst_percent||0)/100);sub+=b;tax+=t});const id=push('quotations',{quote_no:d.quote_no||`QT-${String(nextId('quotations')).padStart(5,'0')}`,quote_date:dt,valid_until:d.valid_until||'',customer_id:d.customer_id||null,customer_name:d.customer_name||'',subtotal:money(sub),tax:money(tax),total:money(sub+tax),status:d.status||'Draft',notes:d.notes||'',created_at:now()});return {id,quote_no:row('quotations',id).quote_no,total:money(sub+tax)}}
@@ -800,7 +822,7 @@ if(['expired','invalid','not-yet-valid','trial-expired'].includes(licenseStatus.
 if(method==='GET'&&path==='/api/license/status')return licenseStatus;
 if(method==='POST'&&path==='/api/license/request')return await createLicenseRequest();
 if(method==='POST'&&path==='/api/license/activate')return await activateLicense(body?.license);
-if(method==='GET'&&path==='/api/status')return {setup_required:!state.users.length,data_folder:folderLabel(),database_file:activeDataFileName,license_file:'AARTHA_LICENSE.json',license:await getLicenseStatus(),storage_mode:dirHandle&&await permission(dirHandle,false)?'computer-file-primary':'computer-folder-required'};if(method==='GET'&&path==='/api/bootstrap'){if(!sessionUser)throw new Error('Please sign in.');return {company:state.company||{name:'Your Business'},companies:companyRegistry.map(x=>({...x,active:x.id===activeCompanyId})),active_company_id:activeCompanyId,metrics:metrics(),data:userBootData(),data_folder:folderLabel(),license:await getLicenseStatus(),user:{id:sessionUser.id,username:sessionUser.username,display_name:sessionUser.display_name,role:sessionUser.role,permissions:{modules:Object.fromEntries(ACCESS_MODULES.map(m=>[m,userCanAccess(sessionUser,m,'view')])),actions:Object.fromEntries(ACCESS_MODULES.map(m=>[m,Object.fromEntries(ACCESS_ACTIONS.map(a=>[a,userCanAccess(sessionUser,m,a)]))]))}}}}
+if(method==='GET'&&path==='/api/status')return {setup_required:!state.users.length,data_folder:folderLabel(),database_file:activeDataFileName,license_file:'AARTHA_LICENSE.json',license:await getLicenseStatus(),storage_mode:dirHandle&&await permission(dirHandle,false)?'computer-file-primary':'computer-folder-required'};if(method==='GET'&&path==='/api/bootstrap'){if(!sessionUser)throw new Error('Please sign in.');return {company:state.company||{name:'Your Business'},companies:companyRegistry.map(x=>({...x,active:x.id===activeCompanyId})),active_company_id:activeCompanyId,metrics:userMetrics(),data:userBootData(),data_folder:folderLabel(),license:await getLicenseStatus(),user:{id:sessionUser.id,username:sessionUser.username,display_name:sessionUser.display_name,role:sessionUser.role,permissions:{modules:Object.fromEntries(ACCESS_MODULES.map(m=>[m,userCanAccess(sessionUser,m,'view')])),actions:Object.fromEntries(ACCESS_MODULES.map(m=>[m,Object.fromEntries(ACCESS_ACTIONS.map(a=>[a,userCanAccess(sessionUser,m,a)]))]))}}}}
 if(method==='POST'&&path==='/api/setup'){if(!dirHandle||!(await permission(dirHandle,false)))throw new Error('First choose an AARTHA data folder on this computer. The company database must be saved there before setup.');if(state.users.length)throw new Error('Setup has already been completed.');const username=String(body.username||'admin').trim().toLowerCase(),password=String(body.password||'');if(username.length<3||password.length<10||!body.company_name)throw new Error('Enter company name, username (3+ characters) and password (10+ characters).');const hp=await hashPassword(password);const id=push('users',{username,password_hash:hp.digest,salt:hp.salt,role:'Owner',display_name:body.display_name||'Owner',active:1,created_at:now()});state.company={id:1,name:body.company_name,gstin:body.gstin||'',phone:body.phone||'',email:body.email||'',address:body.address||'',state:body.state||'',currency:'INR'};sessionUser=row('users',id);sessionStorage.setItem('aartha-session',String(id));await persist();return {ok:true}}
 if(method==='POST'&&path==='/api/login'){if(!dirHandle||!(await permission(dirHandle,false)))throw new Error('Reconnect your AARTHA computer data folder before signing in. Your data remains in that folder; select it again to continue.');const u=state.users.find(x=>x.username===String(body.username||'').trim().toLowerCase()&&x.active!==0);if(!u||!(await checkPassword(String(body.password||''),u)))throw new Error('Username or password is incorrect.');sessionUser=u;sessionStorage.setItem('aartha-session',String(u.id));return {ok:true}}
 if(method==='POST'&&path==='/api/logout'){sessionUser=null;sessionStorage.removeItem('aartha-session');return {ok:true}}
