@@ -120,6 +120,9 @@ async function start(chrome = false) {
   const files = chrome
     ? []
     : ["platforms/desktop/main.js", "platforms/desktop/preload.js"];
+  for (const name of ["src/browser-db.js", "src/app.js", "src/accounting-extension.js", "src/users-permissions.js"]) {
+    new vm.Script(src(name), { filename: name });
+  }
   for (const name of [...files, "src/folder.js", "src/browser-db.js"]) {
     vm.runInContext(
       name === "src/folder.js" ? src(name) : "{" + src(name) + "}",
@@ -161,6 +164,79 @@ async function check(chrome, demo) {
   assert.equal((await db.api("/api/bootstrap")).data.customers.length, 1);
 
   assert.equal((await db.api("/api/bootstrap")).data.products.length, 3);
+
+  // Company module activation, role permissions, per-user overrides and audit history.
+  const access = await db.api("/api/access-control");
+  const config = access.config;
+  const existingPolicy = await db.api("/api/policies", "POST", {
+    policy_type: "Mediclaim",
+    policy_name: "Preserved Mediclaim Test",
+    sum_insured: 500000,
+    premium: 12000,
+  });
+  config.modules.mediclaim = false;
+  config.roles.staff.expenses.view = true;
+  config.roles.staff.expenses.create = true;
+  await db.api("/api/access-control", "POST", { config, reason: "Test module configuration" });
+  const hiddenModuleBoot = await db.api("/api/bootstrap");
+  assert.equal(hiddenModuleBoot.data.policies.some((x) => x.id === existingPolicy.id), false);
+  config.modules.mediclaim = true;
+  await db.api("/api/access-control", "POST", { config, reason: "Verify module data retention" });
+  const restoredModuleBoot = await db.api("/api/bootstrap");
+  assert.equal(restoredModuleBoot.data.policies.some((x) => x.id === existingPolicy.id), true);
+  config.modules.mediclaim = false;
+  await db.api("/api/access-control", "POST", { config, reason: "Restore disabled module test state" });
+  await assert.rejects(
+    db.api("/api/policies", "POST", { policy_type: "Mediclaim", policy_name: "Blocked test" }),
+    /Access denied/,
+  );
+  const staff = { username: "staff-test", password: "Staff-Pass-12345" };
+  const created = await db.api("/api/users", "POST", {
+    ...staff,
+    display_name: "Test Staff",
+    role: "Staff",
+  });
+  await db.api("/api/logout", "POST");
+  await db.api("/api/login", "POST", staff);
+  let staffBoot = await db.api("/api/bootstrap");
+  assert.equal(staffBoot.user.permissions.modules.expenses, true);
+  assert.equal(staffBoot.user.permissions.modules.mediclaim, false);
+  assert.equal(staffBoot.metrics.sales_count, 0);
+  assert.equal(staffBoot.metrics.purchase_count, 0);
+  assert.equal(staffBoot.metrics.receivables, 0);
+  assert.equal(staffBoot.metrics.payables, 0);
+  assert.equal(staffBoot.metrics.cash_bank, 0);
+  assert.equal(staffBoot.data.recent_sales.length, 0);
+  assert.equal(staffBoot.data.recent_purchases.length, 0);
+  assert.ok(staffBoot.data.accounts.every((x) => x.opening_balance === 0 && x.closing_balance === 0));
+  assert.equal(staffBoot.data.journal_entries.length, 0);
+  assert.equal(staffBoot.data.journal_lines.length, 0);
+  await db.api("/api/expenses", "POST", {
+    amount: 100,
+    paid: 100,
+    category: "Testing",
+    description: "Permission test",
+    method: "Cash",
+    account: "Cash",
+  });
+  await assert.rejects(db.api("/api/access-control"), /Owner or Admin/);
+  await db.api("/api/logout", "POST");
+  await db.api("/api/login", "POST", user);
+  await db.api("/api/users/" + created.id, "PATCH", {
+    permission_overrides: { expenses: { create: "deny" } },
+    reason: "Test per-user restriction",
+  });
+  await db.api("/api/logout", "POST");
+  await db.api("/api/login", "POST", staff);
+  await assert.rejects(
+    db.api("/api/expenses", "POST", { amount: 50, paid: 50, category: "Testing" }),
+    /Access denied/,
+  );
+  await db.api("/api/logout", "POST");
+  await db.api("/api/login", "POST", user);
+  const accessAudit = await db.api("/api/access-control");
+  assert.ok(accessAudit.audit.some((x) => x.action === "USER_CREATED"));
+  assert.ok(accessAudit.audit.some((x) => x.action === "USER_UPDATED"));
   if (demo) {
     fs.mkdirSync("dist", { recursive: true });
     const out = fs.mkdtempSync("dist/demo-");
