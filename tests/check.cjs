@@ -120,6 +120,9 @@ async function start(chrome = false) {
   const files = chrome
     ? []
     : ["platforms/desktop/main.js", "platforms/desktop/preload.js"];
+  for (const name of ["src/browser-db.js", "src/app.js", "src/accounting-extension.js", "src/users-permissions.js"]) {
+    new vm.Script(src(name), { filename: name });
+  }
   for (const name of [...files, "src/folder.js", "src/browser-db.js"]) {
     vm.runInContext(
       name === "src/folder.js" ? src(name) : "{" + src(name) + "}",
