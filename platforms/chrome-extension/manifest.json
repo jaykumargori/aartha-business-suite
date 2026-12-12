@@ -32,5 +32,11 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt+KCHq98CK+10j+UMG0yXOukJAiw+FJQSTtoDpjQ0GxFJEeXekgxQwVcw/UoSAVB5Pziwo+T9ZAgZOxRNBlCoQaZr74L7TRe0PTDsQfePmtqK71FopKbOebnvOoIamn104Sctx6uETNUmipeWp3DIgoknzGvQhr5DaNdNgOO+KJq14xJnyjoF66HLooho0QjGKzm6QQ8mxCPK2uQJj9ZBYsP77vPabkTXrODpZmTiJKTSmNXQX3hsOCIWT4Twfpu/BMiMNsoeKEAS+AdviY3X6rtBzax12nbgV2lsumyzaUVQyF6bQhfPicC9OR9my7VueNJFP41duo0PELnDc0tNQIDAQAB",
   "host_permissions": [
     "https://www.googleapis.com/*"
-  ]
+  ],
+  "oauth2": {
+    "client_id": "427458123239-si79aotolh0vdbiksire1plmmlqalo54.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.file"
+    ]
+  }
 }
