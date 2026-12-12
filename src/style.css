@@ -227,3 +227,10 @@
   .settings-company-panel .settings-license-actions .btn{width:100%}
   .settings-license-panel{padding:16px}
 }
+
+.auth-switch{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:12px 0;font-size:13px;color:var(--ink)}
+.auth-switch .btn{background:var(--blue2);color:var(--blue);border-color:transparent}
+.auth-switch .btn:hover{border-color:var(--blue)}
+#loginForm fieldset{border:0;margin:0;padding:0;min-width:0}
+#loginForm fieldset:disabled{opacity:.6}
+#loginFolderError:not(:empty){margin-top:10px;color:#a13434;font-size:12px}

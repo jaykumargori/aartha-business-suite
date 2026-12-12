@@ -1,8 +1,10 @@
 async function desktopFolder(pick) {
   const chosen = await desktop.folder(pick);
   if (!chosen) return null;
+  if (chosen.unavailable) throw Error("Saved folder unavailable.");
   return {
     name: chosen.name,
+    accept: pick === "inspect" ? () => desktop.useFolder(chosen.id) : undefined,
     queryPermission: async () => "granted",
     async getFileHandle(name) {
       const read = async () => {
@@ -35,8 +37,8 @@ async function desktopFolder(pick) {
 const workspaceFolder = window.desktop
   ? {
       restore: () => desktopFolder(false),
-      pick: () => desktopFolder(true),
-      remember: async () => {},
+      pick: (inspect) => desktopFolder(inspect ? "inspect" : true),
+      remember: async (_, handle) => handle.accept?.(),
     }
   : {
       restore: (get) => get("folderHandle"),

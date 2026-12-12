@@ -11,7 +11,7 @@ const fs = require("node:fs/promises"),
   { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const home = pathToFileURL(path.join(__dirname, "../../src/index.html")).href;
-let win, folder;
+let win, folder, candidate;
 function external(url) {
   const u = new URL(url);
   if (
@@ -76,24 +76,39 @@ else
         dir = await fs.realpath(dir);
         await fs.access(dir, 6);
       } catch {
-        return null;
+        if (!pick) return { unavailable: true };
+        throw Error("The selected folder is unavailable.");
+      }
+      if (pick === "inspect") {
+        candidate = { dir, id: randomUUID() };
+        return { id: candidate.id, name: path.basename(dir) };
       }
       if (pick)
         await fs.writeFile(config, JSON.stringify(dir), { mode: 0o600 });
       folder = { dir, id: randomUUID() };
       return { id: folder.id, name: path.basename(dir) };
     });
+    guarded("use-folder", async (id) => {
+      if (!candidate || candidate.id !== id)
+        throw Error("Reselect the folder.");
+      const selected = candidate;
+      await fs.writeFile(config, JSON.stringify(selected.dir), { mode: 0o600 });
+      folder = selected;
+      candidate = null;
+    });
     guarded("record", async (id, name, data) => {
+      const source =
+        data === undefined && candidate?.id === id ? candidate : folder;
       if (
-        !folder ||
-        folder.id !== id ||
+        !source ||
+        source.id !== id ||
         typeof name !== "string" ||
         !/^AARTHA_(?:(?:DATA|COMPANIES|LICENSE|COMPANY_[a-zA-Z0-9_-]+)\.json|(?:Auto|Backup)_[0-9TZ-]+\.aartha(?:\.gz)?)$/.test(
           name,
         )
       )
         throw Error("Invalid workspace file");
-      const target = path.join(folder.dir, name);
+      const target = path.join(source.dir, name);
       const stat = await fs.lstat(target).catch((e) => {
         if (e.code !== "ENOENT") throw e;
       });
