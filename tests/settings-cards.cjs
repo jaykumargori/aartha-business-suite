@@ -17,6 +17,14 @@ async function checkCards() {
     $("#appShell").classList.remove("hidden");
     let saved;
     window.api = async (url, method, data) => {
+      if (url === "/api/access-control")
+        return {
+          config: { modules: {} },
+          users: [],
+          audit: Array.from({ length: 121 }, (_, i) => ({
+            action: "Change " + i,
+          })),
+        };
       check(url === "/api/company" && method === "POST", "unexpected request");
       saved = data;
       Object.assign(S.boot.company, data);
@@ -24,12 +32,21 @@ async function checkCards() {
     window.loadApp = async () => {};
     setPage("settings");
     const keys = $$(".pref-card").map((b) => b.dataset.pref);
-    check(keys.length === 10, "owner cards");
+    check(keys.length === 11 && keys.includes("access"), "owner cards");
     for (const key of keys) {
       const button = document.querySelector('[data-pref="' + key + '"]');
       check(button.scrollWidth <= button.clientWidth + 1, key + " overflow");
       button.click();
       check($(".pref-detail .card"), key + " detail");
+      if (key === "access") {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        check($$(".reg-tabs button").length === 2, "access tabs");
+        $('[data-tab="1"]').click();
+        check(
+          $(".reg-pager").textContent.includes("of 121 records"),
+          "full audit history",
+        );
+      }
       if (key === "corrections")
         check($("#adminDeleteRecord option"), "record selector");
       const edit = {
@@ -70,7 +87,9 @@ async function checkCards() {
     setPage("settings");
     check(
       $$(".pref-card").length === 8 &&
-        !$('[data-pref="reset"],[data-pref="corrections"]'),
+        !$(
+          '[data-pref="reset"],[data-pref="corrections"],[data-pref="access"]',
+        ),
       "staff access",
     );
     document.body.textContent = "PASS settings " + innerWidth;
