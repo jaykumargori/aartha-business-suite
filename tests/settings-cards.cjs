@@ -1,9 +1,3 @@
-// Run from the repository root with CHROME_PATH set outside macOS.
-const fs = require("node:fs"),
-  os = require("node:os"),
-  path = require("node:path"),
-  { execFileSync } = require("node:child_process");
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aartha-cards-"));
 async function checkCards() {
   try {
     const check = (condition, message) => {
@@ -84,38 +78,4 @@ async function checkCards() {
     document.body.textContent = "FAIL " + e.stack;
   }
 }
-try {
-  const temp = path.join(dir, "ui");
-  fs.cpSync("src", temp, { recursive: true });
-  const replace = (file, a, b) => {
-    const f = path.join(temp, file);
-    fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(a, b));
-  };
-  replace("app.js", /^init\(\);/m, "");
-  replace("index.html", "</body>", '<script src="./check.js"></script></body>');
-  fs.writeFileSync(
-    path.join(temp, "check.js"),
-    "(" + checkCards.toString() + ")()",
-  );
-  for (const w of [1440, 960, 500]) {
-    const html = execFileSync(
-      process.env.CHROME_PATH ||
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      [
-        "--headless",
-        "--disable-background-networking",
-        "--no-first-run",
-        "--user-data-dir=" + path.join(dir, "profile"),
-        "--window-size=" + w + ",900",
-        "--virtual-time-budget=1000",
-        "--dump-dom",
-        require("node:url").pathToFileURL(path.join(temp, "index.html")).href,
-      ],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20000 },
-    );
-    if (!html.includes("PASS settings")) throw Error(html.slice(-500));
-    console.log(html.match(/PASS settings \d+/)[0]);
-  }
-} finally {
-  fs.rmSync(dir, { recursive: true, force: true });
-}
+require("./browser-ui.cjs")("settings", checkCards);
