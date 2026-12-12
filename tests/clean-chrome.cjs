@@ -12,6 +12,7 @@ async function main() {
   for (let phase = 0; phase < 3; phase++) {
     const browser = await puppeteer.launch({
       headless: false,
+      dumpio: true,
       userDataDir: profile,
       enableExtensions: [path.resolve("dist/extension")],
       pipe: true,
