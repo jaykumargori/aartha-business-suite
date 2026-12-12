@@ -14,11 +14,17 @@ async function main() {
       headless: false,
       dumpio: true,
       userDataDir: profile,
-      enableExtensions: [path.resolve("dist/extension")],
+      // Register the unpacked folder at startup. Do not reinstall it by CDP over a restored tab.
+      enableExtensions: true,
+      args: ["--load-extension=" + path.resolve("dist/extension")],
       pipe: true,
       protocolTimeout: 180000,
     });
     try {
+      console.log("launch", phase, await browser.version());
+      browser.on("targetdestroyed", (t) =>
+        console.log("closed", t.type(), t.url().slice(0, 75)),
+      );
       if (!pageUrl) {
         const worker = await browser.waitForTarget(
           (t) =>
@@ -33,7 +39,19 @@ async function main() {
       page.on("pageerror", (e) => errors.push(e.message));
       let loads = 0;
       page.on("load", () => loads++);
+      page.on("console", (msg) =>
+        console.log("app", msg.type(), msg.text().slice(0, 140)),
+      );
       await page.goto(pageUrl);
+      await page.waitForFunction(
+        () =>
+          window.AARTHA_DB &&
+          document.querySelector("#authCard h1") &&
+          !document
+            .querySelector("#authCard")
+            .innerText.includes("Opening your workspace"),
+      );
+      console.log("auth screen", phase, await page.title());
       const result = await page.evaluate(exercise, phase, password);
       if (errors.length || loads !== 1)
         throw Error(JSON.stringify({ errors, loads }));
