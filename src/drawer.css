@@ -1,0 +1,455 @@
+/* Native modality handles tab containment, Escape and return to the opener. */
+html:has(#modalBackdrop[open]) {
+  overflow: hidden;
+}
+#modalBackdrop {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  /* Native dialog focus must not scroll the entering panel into view. */
+  overflow: clip;
+  color: var(--ink);
+}
+#modalBackdrop::backdrop {
+  background: rgba(17, 36, 60, 0.37);
+}
+#modalBackdrop .modal {
+  width: min(660px, 100%);
+  height: 100%;
+  max-height: none;
+  margin-left: auto;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px 0 0 16px;
+  box-shadow: 0 22px 80px #102b4c38;
+  container-type: inline-size;
+}
+#modalBackdrop .modal.small {
+  width: min(510px, 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #modalBackdrop[open] .modal {
+    animation: drawer-enter 320ms cubic-bezier(0.22, 0.72, 0.24, 1) both;
+  }
+  #modalBackdrop[open]::backdrop {
+    animation: drawer-dim 220ms ease-out both;
+  }
+  @keyframes drawer-dim {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes drawer-enter {
+    from {
+      transform: translate3d(100%, 0, 0);
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+    }
+  }
+}
+.modal-head,
+.modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 16px 24px;
+  background: #fff;
+}
+.modal-head {
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.modal-head h2 {
+  margin: 0;
+  letter-spacing: -0.5px;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.modal-head small {
+  display: block;
+  color: #61748c;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.drawer-icon {
+  display: grid;
+  place-items: center;
+  background: var(--blue2);
+  color: #246bb8;
+  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.modal-close {
+  margin-left: auto;
+  border: 0;
+  border-radius: 9px;
+  background: #f2f5f9;
+  color: #637791;
+  font-size: 20px;
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.modal-close:hover {
+  background: var(--blue2);
+  color: var(--blue);
+}
+.modal-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px 24px;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.modal-foot {
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  max-height: 38dvh;
+  overflow: auto;
+}
+.modal-foot .actions {
+  margin-left: auto;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  max-width: 100%;
+  width: auto;
+}
+.modal-note {
+  color: #61748c;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.modal .btn {
+  font-size: 13px;
+  min-height: 38px;
+  white-space: normal;
+}
+.modal .btn.sm {
+  font-size: 12px;
+  min-height: 32px;
+}
+.modal :focus-visible {
+  outline: 3px solid #83c1ff80;
+  outline-offset: 1px;
+}
+.modal .form-grid,
+.modal .form-grid.three {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.modal .field label,
+.modal .line-table td::before {
+  color: #475e78;
+  font-weight: 600;
+  font-size: 12px;
+}
+.modal .field :is(input, textarea, select),
+.modal .line-table :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  border: 1px solid #d5dfeb;
+  border-radius: 8px;
+  min-height: 39px;
+  padding: 9px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  background: #fff;
+}
+.modal .field textarea {
+  min-height: 72px;
+}
+.modal .field input[type="checkbox"],
+.modal .field input[type="radio"] {
+  min-height: 0;
+  width: auto;
+}
+.modal .field :is(input, textarea)[readonly],
+.modal :is(input, select):disabled {
+  background: #f6f8fb;
+  color: #52657d;
+}
+.modal .field small,
+.modal .module-note,
+.modal .info-strip {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal .field small,
+.modal .module-note {
+  color: #61748c;
+}
+.modal .form-section {
+  font-size: 15px;
+  color: var(--ink);
+  letter-spacing: -0.2px;
+  text-transform: none;
+  font-weight: 700;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 20px 0 14px;
+  padding: 18px 0 0;
+}
+.modal .form-section:first-child {
+  border: none;
+  padding-top: 0;
+  margin-top: 0;
+}
+.modal details {
+  margin-top: 12px;
+}
+.modal summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: #2169b7;
+  padding: 4px 0;
+}
+.modal .line-table {
+  min-width: 0;
+  display: block;
+}
+.modal .line-table thead {
+  display: none;
+}
+.modal .line-table tbody {
+  display: grid;
+  gap: 12px;
+}
+.modal .line-table tr {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  position: relative;
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 12px;
+}
+.modal .line-table td {
+  display: block;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.modal .line-table td[data-caption]::before {
+  content: attr(data-caption);
+  display: block;
+  margin-bottom: 6px;
+}
+.modal .line-table td:first-child {
+  grid-column: 1/-1;
+  padding-right: 38px;
+}
+.modal .line-table td:last-child {
+  position: absolute;
+  right: 10px;
+  top: 35px;
+}
+.modal .line-table .line-remove {
+  width: 32px;
+  height: 36px;
+  border-radius: 8px;
+}
+.modal .line-table .line-remove:hover {
+  background: var(--redbg);
+}
+.modal .line-table td:has(.challan-serial) {
+  grid-column: span 2;
+}
+.modal .line-table .muted {
+  font-size: 12px !important;
+}
+.modal .line-unit,
+.modal .challan-unit {
+  display: block;
+  padding-top: 10px;
+}
+.modal #manualJournalRows td:has(input) {
+  grid-column: span 2;
+}
+.drawer-total {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  color: #61748c;
+}
+.drawer-total b {
+  font-size: 19px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#modalBackdrop #toastRoot {
+  pointer-events: none;
+  bottom: 85px;
+  max-width: calc(100vw - 40px);
+}
+@container (max-width:540px) {
+  .modal-head,
+  .modal-body,
+  .modal-foot {
+    padding: 15px;
+  }
+  .modal .line-table tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .modal-foot {
+    flex-wrap: wrap;
+  }
+  .modal-foot .actions {
+    flex-shrink: 1;
+  }
+  .modal .btn {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .drawer-total b {
+    font-size: 16px;
+  }
+}
+@container (max-width:440px) {
+  .modal .form-grid,
+  .modal .form-grid.three {
+    grid-template-columns: 1fr;
+  }
+  .drawer-icon {
+    display: none;
+  }
+  .modal-head h2 {
+    font-size: 18px;
+  }
+  .modal .toolbar {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 660px) {
+  #modalBackdrop .modal {
+    border-radius: 0;
+  }
+}
+.modal .form-section.bill-heading {
+  border: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+.modal .field[hidden] {
+  display: none;
+}
+.modal .payment-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.modal .payment-row :is(select, input) {
+  min-height: 38px;
+  font-size: 13px;
+}
+.modal .payment-row button {
+  justify-self: end;
+  grid-column: 1/-1;
+}
+.modal .line-amount {
+  display: block;
+  padding-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@container (max-width:540px) {
+  .modal .line-table td:has(.line-serial) {
+    grid-column: span 2;
+  }
+  .modal .line-table td:has(.line-amount) {
+    grid-column: 1/-1;
+  }
+}
+
+#choicePrompt {
+  margin: 2px 0 16px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+.drawer-choices {
+  display: grid;
+  gap: 12px;
+}
+.drawer-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 15px;
+  text-align: left;
+  padding: 18px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #d5dfeb;
+  border-radius: 13px;
+  transition:
+    background-color 0.16s,
+    border-color 0.16s;
+}
+.drawer-choice .drawer-icon {
+  display: grid;
+}
+.drawer-choice svg {
+  width: 21px;
+  height: 21px;
+}
+.drawer-choice > svg {
+  color: #71869e;
+  width: 17px;
+}
+.drawer-choice strong {
+  display: block;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.drawer-choice small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 4px;
+  color: #586d85;
+}
+.drawer-choice:hover,
+.drawer-choice:focus-visible {
+  background: #f4f8fe;
+  border-color: #88b4e2;
+}
+.drawer-choice:is(:hover, :focus-visible) > svg {
+  color: var(--blue);
+}
+.drawer-choice:active {
+  background: var(--blue2);
+}
+@container (max-width:440px) {
+  .drawer-choice {
+    gap: 10px;
+    padding: 14px 12px;
+  }
+  .drawer-choice .drawer-icon {
+    width: 34px;
+    height: 34px;
+  }
+}
