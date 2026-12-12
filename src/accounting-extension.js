@@ -272,13 +272,15 @@ function settingsDetail(key) {
   if (key === "backup")
     return `<div class="card settings-card"><h3>Backup & recovery</h3><p>Create a portable AARTHA backup. Keep an additional copy on a separate drive.</p><div class="actions"><button class="btn primary" onclick="createBackup()">Create local backup</button><button class="btn" onclick="downloadBackup()">Download backup</button><button class="btn" onclick="openRecoveryPoints()">View recovery points</button></div><p class="module-note" style="margin-top:10px">Automatic recovery points are also retained in the local recovery vault. They are not a substitute for a separate backup.</p></div>`;
   if (key === "users")
-    return `<div class="card settings-card"><h3>Users & access</h3><p>The initial Owner account is the AARTHA administrator. Staff, Manager and Accountant accounts cannot perform a factory reset.</p>${table(
-      ["User", "Role", "Status"],
-      users.map(
-        (x) =>
-          `<tr><td><strong>${esc(x.display_name)}</strong><div class="module-note">${esc(x.username)}</div></td><td>${esc(x.role)}</td><td>${x.active ? "Active" : "Disabled"}</td></tr>`,
-      ),
-    )}<button class="btn sm" style="margin-top:10px" onclick="openSimple('user')">＋ Add user</button></div>`;
+    return admin
+      ? `<div class="card settings-card"><h3>Users & access</h3><p>Manage employee logins, company modules, roles and detailed permissions in one place.</p>${table(
+          ["User", "Role", "Status"],
+          users.map(
+            (x) =>
+              `<tr><td><strong>${esc(x.display_name)}</strong><div class="module-note">${esc(x.username)}</div></td><td>${esc(x.role)}</td><td>${x.active ? "Active" : "Disabled"}</td></tr>`,
+          ),
+        )}<button class="btn primary" style="margin-top:10px" onclick="S.settingsSection='access';loadAarthaAccessControl()">Open Users & Permissions</button></div>`
+      : `<div class="card settings-card"><h3>Users & access</h3><p>Only the Owner or an Admin can view and manage employee accounts and permissions.</p></div>`;
 
   function form(title, help, fields) {
     return `<section class="card settings-card"><h3>${title}</h3><p>${help}</p><form id="companyForm" class="form-grid">${fields}<div class="field full"><button class="btn primary" type="submit">Save changes</button></div></form></section>`;
