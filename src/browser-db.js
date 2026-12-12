@@ -55,7 +55,7 @@ function auditAccessChange(action,before,after,reason=''){
 }
 function moduleForApi(path,body={}){
  if(path==='/api/admin/delete-entry'){
-  const t=String(body.table||'');return ({sales:'sales',purchases:'purchases',quotations:'quotations',expenses:'expenses',loans:'loans',loan_schedule:'loans',loan_payments:'loans',investments:'investments',investment_flows:'investments',service_jobs:'service',service_job_parts:'service',service_job_events:'service',products:'inventory',serials:'inventory',stock_movements:'inventory',inventory_adjustments:'inventory',customers:'crm',vendors:'crm',employees:'attendance',attendance:'attendance',tasks:'tasks',policies:'insurance',accounts:'accounts',account_groups:'accounts',journal_entries:'accounts',journal_lines:'accounts'})[t]||null;
+  const t=String(body.table||'');if(t==='policies'){const p=row('policies',Number(body.id));return String(p?.policy_type||'').toLowerCase().includes('mediclaim')?'mediclaim':'insurance'}return ({sales:'sales',purchases:'purchases',quotations:'quotations',expenses:'expenses',loans:'loans',loan_schedule:'loans',loan_payments:'loans',investments:'investments',investment_flows:'investments',service_jobs:'service',service_job_parts:'service',service_job_events:'service',products:'inventory',serials:'inventory',stock_movements:'inventory',inventory_adjustments:'inventory',customers:'crm',vendors:'crm',employees:'attendance',attendance:'attendance',tasks:'tasks',accounts:'accounts',account_groups:'accounts',journal_entries:'accounts',journal_lines:'accounts'})[t]||null;
  }
  if(path==='/api/import-csv')return body.kind==='products'?'inventory':'crm';
  if(path==='/api/reminders/action'){const k=String(body.key||'');if(k.startsWith('policy:')){const id=Number(k.split(':')[1]||0),p=row('policies',id);return String(p?.policy_type||'').toLowerCase().includes('mediclaim')?'mediclaim':'insurance'}return k.startsWith('emi:')?'loans':k.startsWith('receivable:')?'sales':'tasks'}
@@ -73,7 +73,8 @@ function moduleForApi(path,body={}){
  if(/^\/api\/(customers|vendors)/.test(path))return 'crm';
  if(/^\/api\/(employees|attendance)/.test(path))return 'attendance';
  if(/^\/api\/tasks/.test(path))return 'tasks';
- if(/^\/api\/(accounts|account-groups|journal)/.test(path))return 'accounts';
+ if(/^\/api\/(accounts|account-groups|journal|vouchers)/.test(path)||path==='/api/transactions/payment-batch')return 'accounts';
+ if(/^\/api\/challans/.test(path))return 'inventory';
  if(/^\/api\/(tally|import-csv)/.test(path))return 'data';
  if(/^\/api\/reports/.test(path))return 'reports';
  return null;
@@ -805,7 +806,7 @@ if(method==='POST'&&path==='/api/login'){if(!dirHandle||!(await permission(dirHa
 if(method==='POST'&&path==='/api/logout'){sessionUser=null;sessionStorage.removeItem('aartha-session');return {ok:true}}
 
 if(method==='GET'&&path==='/api/access-control'){
- requireAdminAccess();const cfg=ensureAccessControl();return {config:structuredClone(cfg),users:(state.users||[]).map(({password_hash,salt,...u})=>u),audit:(state.audit_logs||[]).filter(x=>x.entity_type==='access_control').slice().reverse().slice(0,100)};
+ requireAdminAccess();const cfg=ensureAccessControl();return {config:structuredClone(cfg),users:(state.users||[]).map(({password_hash,salt,...u})=>u),audit:(state.audit_logs||[]).slice().reverse().slice(0,100)};
 }
 if(method==='POST'&&path==='/api/access-control'){
  requireAdminAccess();const old=structuredClone(ensureAccessControl()),incoming=body?.config||body||{},next=defaultAccessControl();
