@@ -26,6 +26,7 @@ const pageModules={sales:"sales",purchases:"purchases",quotations:"quotations",i
 const $=s=>document.querySelector(s);
 const isAdmin=()=>["owner","admin"].includes(String(S.boot?.user?.role||"").toLowerCase());
 function canView(key){return S.boot?.user?.permissions?.modules?.[key]===true}
+function canPerform(key,action){return S.boot?.user?.permissions?.actions?.[key]?.[action]===true}
 function labelFor(key){return modules.find(x=>x.key===key)?.label||key}
 function clone(x){return JSON.parse(JSON.stringify(x||{}))}
 function matrix(role,mode,userId){
@@ -112,8 +113,10 @@ if(originalRenderPage)window.renderPage=function(){
 const originalLoadApp=window.loadApp;
 if(originalLoadApp)window.loadApp=async function(){const result=await originalLoadApp.apply(this,arguments);applyNavigationAccess();return result};
 document.addEventListener("click",function(e){
+ const el=e.target.closest("button,[role=button],a");
+ if(el){const mod=pageModules[S.page],signal=((el.textContent||"")+" "+(el.getAttribute("aria-label")||"")+" "+(el.getAttribute("title")||"")+" "+(el.getAttribute("onclick")||"")).toLowerCase();let action="";if(/\bapprove\b|approval_status/.test(signal))action="approve";else if(/\bexport\b|\bcsv\b|tally.*export/.test(signal))action="export";else if(/\bprint\b|\bpdf\b/.test(signal))action="print";if(mod&&action&&!canPerform(mod,action)){e.preventDefault();e.stopImmediatePropagation();if(typeof toast==="function")toast("Your "+action+" permission is not enabled for "+labelFor(mod)+".",true);return}}
  if(S.page==="settings"&&e.target.closest('[data-pref="access"]'))setTimeout(loadAarthaAccessControl,0);
-});
+},true);
 window.loadAarthaAccessControl=loadAarthaAccessControl;
 window.setAarthaModuleEnabled=setAarthaModuleEnabled;
 window.setAllAarthaModules=setAllAarthaModules;
@@ -125,5 +128,5 @@ window.selectAarthaAccessUser=selectAarthaAccessUser;
 window.clearAarthaAccessUser=clearAarthaAccessUser;
 window.setAccessUserOverride=setAccessUserOverride;
 window.saveAarthaAccessUser=saveAarthaAccessUser;
-window.AARTHA_ACCESS={canView,applyNavigationAccess};
+window.AARTHA_ACCESS={canView,canPerform,applyNavigationAccess};
 })();
