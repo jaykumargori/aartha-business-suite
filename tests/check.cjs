@@ -120,7 +120,7 @@ async function start(chrome = false) {
   const files = chrome
     ? []
     : ["platforms/desktop/main.js", "platforms/desktop/preload.js"];
-  for (const name of ["src/browser-db.js", "src/app.js", "src/accounting-extension.js", "src/users-permissions.js"]) {
+  for (const name of ["src/browser-db.js", "src/app.js", "src/registers.js", "src/accounting-extension.js", "src/users-permissions.js"]) {
     new vm.Script(src(name), { filename: name });
   }
   for (const name of [...files, "src/folder.js", "src/browser-db.js"]) {
@@ -176,6 +176,8 @@ async function check(chrome, demo) {
   });
   config.modules.mediclaim = false;
   config.roles.staff.expenses.view = true;
+  config.roles.staff.expenses.export = false;
+  assert.equal((await db.api("/api/bootstrap")).user.permissions.actions.expenses.export, true);
   config.roles.staff.expenses.create = true;
   await db.api("/api/access-control", "POST", { config, reason: "Test module configuration" });
   const hiddenModuleBoot = await db.api("/api/bootstrap");
@@ -200,6 +202,7 @@ async function check(chrome, demo) {
   await db.api("/api/login", "POST", staff);
   let staffBoot = await db.api("/api/bootstrap");
   assert.equal(staffBoot.user.permissions.modules.expenses, true);
+  assert.equal(staffBoot.user.permissions.actions.expenses.export, false);
   assert.equal(staffBoot.user.permissions.modules.mediclaim, false);
   assert.equal(staffBoot.metrics.sales_count, 0);
   assert.equal(staffBoot.metrics.purchase_count, 0);

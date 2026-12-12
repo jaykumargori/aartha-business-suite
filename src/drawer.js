@@ -37,8 +37,9 @@ function modal(title, body, foot = "", small = false) {
       <div><h2 id="drawerTitle">${title}</h2><small></small></div>
       <button type="button" class="modal-close" aria-label="Close panel">×</button>
     </header>
-    <div class="modal-body">${body}</div>
+    <div class="modal-body">${body?.lists ? "" : body}</div>
     ${foot ? `<footer class="modal-foot">${foot}</footer>` : ""}`;
+  if (body?.lists) Registers.render(panel.querySelector(".modal-body"), body);
   panel.querySelector(".modal-head small").textContent =
     S.boot?.company?.name || "";
   panel.querySelector(".modal-close").addEventListener("click", closeModal);
