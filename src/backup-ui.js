@@ -112,7 +112,13 @@ async function openBackupSettings() {
    <div class="actions"><button class="btn primary sm" type="submit">Save schedule</button><button type="button" class="btn sm" id="backupNow">Back up now</button></div>
   </form>
   ${targetRow("local", "Second local copy", "Choose a separate folder, preferably on an external drive.")}
-  ${targetRow("drive", "Google Drive · optional", "Choose a private folder inside My Drive using Google Drive for desktop. Only encrypted backup files are copied. Check the Drive app for upload status.")}
+  ${targetRow("drive", "Google Drive for desktop · folder", "Choose a private folder inside My Drive using Google Drive for desktop. Only encrypted backup files are copied. Check the Drive app for upload status.")}
+  <section><strong>Google Drive · direct backup</strong>
+  <p>Optional. After local verification, encrypted backups go to My Drive while AARTHA is unlocked. Keep your workspace passphrase or recovery key offline. Limit 20 MiB per file.</p>
+  ${p.cloud ? `<p>${esc(p.cloud.email)} · ${p.cloud.pending.length} pending · Last verified upload ${stamp(p.cloud.last)}<br>${esc(p.cloud.error || "")}</p>` : ""}
+  <div class="actions"><button class="btn sm" id="connectDrive">${p.cloud ? "Reconnect" : "Connect Google Drive"}</button>
+  ${p.cloud ? '<button class="btn sm" id="retryDrive">Retry / refresh</button><button class="btn sm" id="listDrive">Restore from Drive</button><button class="btn sm" id="disconnectDrive">Disconnect</button>' : ""}</div>
+  <div id="driveFiles"></div></section>
   <section><strong>Owner recovery key</strong><p>Keep this key offline and separate from all backups. Anyone with it can decrypt every company in the folder. You will still need your user login.</p><button class="btn sm" id="showRecovery">Reveal recovery key</button></section>
   <section><strong>Independent audit checkpoint</strong><p>Keep an encrypted receipt on another device to verify earlier history after a restore.</p><div class="actions"><button class="btn sm" id="saveReceipt">Export checkpoint</button><button class="btn sm" id="checkReceipt">Verify checkpoint</button><input hidden id="receiptFile" type="file" accept=".audit"></div></section></div>`;
     modal("Backup schedule & security", body);
@@ -146,6 +152,59 @@ async function openBackupSettings() {
         button.disabled = false;
       }
     };
+    $("#connectDrive").onclick = handle(async () => {
+      if (
+        !confirm(
+          "Send future verified encrypted backups for this company to your Google Drive? This device uses one Google account across companies. On desktop, choose the Google Desktop OAuth client JSON on first setup.",
+        )
+      )
+        return;
+      await db.backups.drive("connect");
+      await openBackupSettings();
+    });
+    if (p.cloud) {
+      $("#disconnectDrive").onclick = handle(async () => {
+        if (
+          !confirm(
+            "Stop pending uploads for this company and clear this device’s cached Google credentials across companies? Existing local and Drive backups remain. An upload already started may finish.",
+          )
+        )
+          return;
+        await db.backups.drive("disconnect");
+        await openBackupSettings();
+      });
+      $("#retryDrive").onclick = handle(async () => {
+        await db.backups.drive("retry");
+        await openBackupSettings();
+      });
+      $("#listDrive").onclick = handle(async () => {
+        const files = await db.backups.drive("list"),
+          box = $("#driveFiles");
+        box.textContent = files.length
+          ? "All companies in this account. Check the file before restoring."
+          : "No private AARTHA backups found.";
+        for (const file of files) {
+          const button = document.createElement("button");
+          button.className = "btn sm";
+          button.textContent = file.name;
+          button.onclick = handle(async () => {
+            if (
+              !confirm(
+                "Replace " +
+                  S.boot.company.name +
+                  " with " +
+                  file.name +
+                  "? This could be another company. A local safety backup will be made first.",
+              )
+            )
+              return;
+            await db.backups.drive("download", file.id);
+            location.reload();
+          });
+          box.append(button);
+        }
+      });
+    }
     form.onsubmit = handle(async () => {
       const mode = fields.mode.value;
       const time =

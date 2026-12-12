@@ -7,13 +7,13 @@
     "prettier": "^3.10.2"
   },
   "name": "aartha-offline",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "main": "platforms/desktop/main.js",
   "description": "AARTHA Business Suite Offline",
   "author": "AARTHA",
   "scripts": {
     "dev": "electron .",
-    "test": "node tests/check.cjs && node tests/schedule.cjs",
+    "test": "node tests/check.cjs && node tests/schedule.cjs && node tests/drive.cjs && node tests/oauth.cjs",
     "build:extension": "node scripts/extension.cjs",
     "build:mac": "electron-builder --publish never --mac dir --arm64 && node scripts/dmg.cjs",
     "build:windows": "electron-builder --publish never --win nsis --x64",

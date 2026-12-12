@@ -1,5 +1,6 @@
 const { ipcRenderer, contextBridge } = require("electron");
 contextBridge.exposeInMainWorld("desktop", {
+  drive: (message) => ipcRenderer.invoke("drive", message),
   destination: (kind) => ipcRenderer.invoke("destination", kind),
   copy: (id, name, text) => ipcRenderer.invoke("copy", id, name, text),
   folder: (pick) => ipcRenderer.invoke("folder", pick),

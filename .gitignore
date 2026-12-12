@@ -17,3 +17,6 @@ workspace-path.json
 *.zip
 *.exe
 *.dmg
+client_secret*.json
+credentials.json
+aartha-google.bin

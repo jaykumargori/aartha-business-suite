@@ -10,7 +10,7 @@ let dir,
   passphrase,
   corruptRead = false,
   failSafety = false;
-async function start(chrome = false, password = passphrase) {
+async function start(chrome = false, password = passphrase, drive) {
   const handlers = {},
     frame = {},
     window = {},
@@ -167,6 +167,17 @@ async function start(chrome = false, password = passphrase) {
     );
     await ready;
     Object.assign(ctx, window);
+  }
+  if (drive) {
+    if (chrome)
+      ctx.chrome = {
+        runtime: {
+          sendMessage: async (message) => ({
+            value: await drive(message.drive),
+          }),
+        },
+      };
+    else handlers.drive = (_event, message) => drive(message);
   }
   const db = window.AARTHA_DB;
   await db.api("/api/status");
@@ -398,14 +409,21 @@ async function check(chrome, demo) {
     "PASS setup, purchase, sale, backup, restart, login and restore",
   );
 }
-(async () => {
-  const demo = process.argv.includes("--demo");
-  for (const chrome of demo ? [false] : [false, true]) {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "aartha-check-"));
-    try {
-      await check(chrome, demo);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+module.exports.fixture = async (directory, pass, chrome = false, drive) => {
+  dir = directory;
+  chromeHandle = null;
+  passphrase = pass;
+  return start(chrome, pass, drive);
+};
+if (require.main === module)
+  (async () => {
+    const demo = process.argv.includes("--demo");
+    for (const chrome of demo ? [false] : [false, true]) {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "aartha-check-"));
+      try {
+        await check(chrome, demo);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     }
-  }
-})();
+  })();

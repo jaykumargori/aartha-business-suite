@@ -122,6 +122,7 @@ const Protection = (() => {
         p.last = Date.now();
         p.revision = file.revision;
         p.filename = file.name;
+        if (p.cloud) p.cloud.pending.push(file.name);
         for (const target of Object.values(p.targets))
           target.pending.push(file.name);
         await store("schedule", p);
@@ -188,6 +189,11 @@ const Protection = (() => {
     }
     return {
       preferences,
+      async setCloud(cloud) {
+        const p = await preferences();
+        p.cloud = cloud;
+        await store("schedule", p);
+      },
       configure,
       destination,
       distribute,

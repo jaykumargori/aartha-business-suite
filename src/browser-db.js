@@ -75,6 +75,7 @@ function warnProtection(message){
 async function distribute(result){
  try{
   const prefs=await protection().distribute(result)
+  if(prefs.cloud?.pending.length)pumpDrive()
   for(const [kind,target] of Object.entries(prefs.targets))if(target.error)warnProtection((kind==='drive'?'Drive':'Secondary')+' folder pending. AARTHA will retry. '+target.error)
   return prefs
  }catch(e){warnProtection('Backup destination settings unavailable. '+e.message)}
@@ -82,6 +83,7 @@ async function distribute(result){
 async function scheduled(){
  if(!dirHandle||!sessionUser)return
  const p=await protection().preferences()
+ if(p.cloud?.pending.length)pumpDrive()
  if(Protection.due(p)||(p.mode==='change'&&p.revision!==state.revision))return verifiedFile('Auto')
  if(Object.values(p.targets).some(t=>t.pending.length))await distribute()
 }
@@ -101,7 +103,112 @@ async function setDestination(kind,enable){
   await protection().destination(kind,selected)
  })
 }
+async function driveCall(message) {
+  if (window.desktop?.drive) return window.desktop.drive(message)
+  const response = await chrome.runtime.sendMessage({ drive: message })
+  if (response.error) throw Error(response.error)
+  return response.value
+}
+let pumping
+function pumpDrive() {
+  if (pumping) return pumping
+  pumping = (async () => {
+    for (let i = 0; i < 5; i++) {
+      const job = await queue(async () => {
+        if (!sessionUser || !dirHandle) return
+        const { cloud } = await protection().preferences()
+        if (!cloud?.pending.length) return
+        const name = i ? cloud.pending[0] : cloud.pending.at(-1)
+        const text = await dirHandle.readBackup(name)
+        return {
+          vault: dirHandle,
+          company: activeCompanyId,
+          connection: cloud.connection,
+          request: { op: 'upload', name, text, account: cloud.account },
+        }
+      })
+      if (!job) return
+      let error = ''
+      try {
+        await driveCall(job.request)
+      } catch (e) {
+        error = e.message || 'Drive unavailable'
+      }
+      await queue(async () => {
+        if (
+          dirHandle !== job.vault ||
+          activeCompanyId !== job.company ||
+          !sessionUser
+        )
+          return
+        const p = protection(),
+          { cloud } = await p.preferences()
+        if (cloud?.connection !== job.connection) return
+        cloud.error = error
+        if (!error) {
+          cloud.last = Date.now()
+          cloud.pending = cloud.pending.filter((n) => n !== job.request.name)
+        }
+        await p.setCloud(cloud)
+      })
+      if (error) return
+    }
+  })()
+    .catch((e) => warnProtection('Drive copy pending. ' + e.message))
+    .finally(() => {
+      pumping = null
+    })
+  return pumping
+}
+async function driveAction(op, id) {
+  const context = await queue(async () => {
+    ownerOnly()
+    const { cloud } = await protection().preferences()
+    if (!cloud && op !== 'connect') throw Error('Connect Drive first.')
+    return {
+      vault: dirHandle,
+      company: activeCompanyId,
+      user: sessionUser,
+      cloud,
+    }
+  })
+  const { cloud } = context
+  if (op === 'retry') return pumpDrive()
+  if (!['connect', 'list', 'download', 'disconnect'].includes(op))
+    throw Error('Invalid backup action.')
+  const result = await driveCall({ op, account: cloud?.account, id })
+  return queue(async () => {
+    ownerOnly()
+    const p = protection()
+    if (
+      dirHandle !== context.vault ||
+      activeCompanyId !== context.company ||
+      sessionUser !== context.user ||
+      (await p.preferences()).cloud?.connection !== cloud?.connection
+    )
+      throw Error('Workspace changed. Reopen settings.')
+    if (op === 'list') return result
+    if (op === 'download')
+      return writeAction('Drive restore', async () =>
+        replaceWorkspace(
+          await parseBackupBytes(new TextEncoder().encode(result)),
+        ),
+      )
+    if (op === 'disconnect') return p.setCloud(null)
+    if (cloud && result.account !== cloud.account)
+      throw Error('Different account. Disconnect before switching accounts.')
+    const current = (await p.preferences()).cloud
+    await p.setCloud({
+      ...current,
+      ...result,
+      connection: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+      pending: current?.pending || [],
+      error: '',
+    })
+  })
+}
 const backups={
+ drive:driveAction,
  status:()=>queue(async()=>{if(!sessionUser)throw Error('Sign in first.');return protection().preferences()}),
  configure:options=>queue(async()=>{ownerOnly();return protection().configure(options)}),
  destination:setDestination,
@@ -141,7 +248,7 @@ async function mirrorLicenseFile(){if(!dirHandle)return; if(!licenseRecord)licen
 function b64ToBytes(v){const raw=atob(String(v||'').replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(String(v||'').length/4)*4,'='));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
 async function verifySignedLicense(envelope){try{if(!envelope||envelope.schema!=='aartha-signed-license'||!envelope.payload||!envelope.signature||envelope.key_id!==LICENSE_KEY_ID)return {valid:false,reason:'Invalid license file or signing key.'};const key=await crypto.subtle.importKey('spki',b64ToBytes(LICENSE_PUBLIC_KEY_SPKI),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);const bytes=new TextEncoder().encode(JSON.stringify(envelope.payload));const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64ToBytes(envelope.signature),bytes);if(!ok)return {valid:false,reason:'Digital signature verification failed.'};const x=envelope.payload;if(x.product!=='AARTHA'||x.installation_id!==licenseRecord?.installation_id)return {valid:false,reason:'This license belongs to a different AARTHA installation.'};if(!['solo','office'].includes(String(x.edition_code||'')))return {valid:false,reason:'This edition is not supported by this offline build.'};const t=Date.now(),from=x.valid_from?Date.parse(x.valid_from):0,to=x.expires_at?Date.parse(x.expires_at):null;if(from&&t<from)return {valid:false,reason:'This license is not valid yet.',state:'not-yet-valid'};if(to&&t>to)return {valid:false,reason:'This license has expired.',state:'expired'};return {valid:true,state:'active',payload:x}}catch(e){return {valid:false,reason:'License could not be verified: '+(e.message||e)}}}
 async function getLicenseStatus(){if(!licenseRecord)return {state:'trial',label:'7-day trial'};if(!licenseRecord.activation){const started=Date.parse(licenseRecord.trial_started_at||now()),ends=started+7*86400000,remaining=Math.max(0,Math.ceil((ends-Date.now())/86400000));if(Date.now()<ends)return {state:'trial',label:`7-day trial · ${remaining} day${remaining===1?'':'s'} remaining`,installation_id:licenseRecord.installation_id,trial_started_at:new Date(started).toISOString(),trial_ends_at:new Date(ends).toISOString()};return {state:'trial-expired',label:'Trial expired',reason:'Your 7-day trial has ended. Import a valid signed license to continue making changes. You can still view, back up and export your data.',installation_id:licenseRecord.installation_id,trial_started_at:new Date(started).toISOString(),trial_ends_at:new Date(ends).toISOString()}}const v=await verifySignedLicense(licenseRecord.activation);return {state:v.valid?'active':(v.state||'invalid'),label:v.valid?'Active':(v.state==='expired'?'Expired':v.state==='not-yet-valid'?'Not yet valid':'Invalid license'),reason:v.reason||'',installation_id:licenseRecord.installation_id,payload:licenseRecord.activation.payload||null}}
-async function createLicenseRequest(){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Administrator login required to create a license request.');if(!licenseRecord)await loadLicenseRecord();return {schema:'aartha-license-request',format_version:1,product:'AARTHA',app_version:'1.5.0',installation_id:licenseRecord.installation_id,company_name:state.company?.name||'',company_gstin:state.company?.gstin||'',requested_at:now(),requested_by:sessionUser.display_name||sessionUser.username||'Administrator'}}
+async function createLicenseRequest(){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Administrator login required to create a license request.');if(!licenseRecord)await loadLicenseRecord();return {schema:'aartha-license-request',format_version:1,product:'AARTHA',app_version:'1.6.0',installation_id:licenseRecord.installation_id,company_name:state.company?.name||'',company_gstin:state.company?.gstin||'',requested_at:now(),requested_by:sessionUser.display_name||sessionUser.username||'Administrator'}}
 async function activateLicense(envelope){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Administrator login required to activate a license.');const v=await verifySignedLicense(envelope);if(!v.valid)throw new Error(v.reason);const licenseId=String(envelope?.payload?.license_id||'');if(!licenseId)throw new Error('This license key has no license ID.');if(!Array.isArray(licenseRecord.consumed_license_ids))licenseRecord.consumed_license_ids=[];if(licenseRecord.consumed_license_ids.includes(licenseId))throw new Error('This license key has already been activated once. Ask AARTHA for a new license key if you need a replacement.');licenseRecord.consumed_license_ids.push(licenseId);licenseRecord.activation=envelope;licenseRecord.legacy_record=null;await mirrorLicenseFile();return await getLicenseStatus()}
 async function readWorkspaceFromFolder(handle,fileName='AARTHA_DATA.json'){const fh=await handle.getFileHandle(fileName);const raw=JSON.parse(await(await fh.getFile()).text());if(raw?.schema!=='aartha-browser-db'||!Array.isArray(raw.users))throw new Error(fileName+' exists but is not a valid AARTHA workspace. Keep it untouched and choose the correct data folder.');return raw}
 async function readCompanyRegistry(handle){try{const fh=await handle.getFileHandle('AARTHA_COMPANIES.json');const raw=JSON.parse(await(await fh.getFile()).text());if(raw?.schema!=='aartha-company-registry'||!Array.isArray(raw.companies))throw new Error('AARTHA_COMPANIES.json is invalid. It was not overwritten.');return raw.companies}catch(e){if(e.name==='NotFoundError')return null;throw e}}

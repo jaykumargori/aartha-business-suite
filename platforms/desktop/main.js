@@ -57,6 +57,11 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
     const config = path.join(app.getPath("userData"), "workspace-path.json");
+    let drive;
+    guarded("drive", (message) => {
+      drive ??= require("./google.js").desktopDrive(require("electron"));
+      return drive(message);
+    });
     guarded("folder", async (pick) => {
       let dir;
       if (pick) {

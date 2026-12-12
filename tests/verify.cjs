@@ -37,6 +37,7 @@ function desktop(file) {
   for (const name of [
     ...files.map((f) => "src/" + f),
     main,
+    "platforms/desktop/google.js",
     "platforms/desktop/preload.js",
   ]) {
     assert.deepEqual(

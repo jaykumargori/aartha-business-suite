@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "AARTHA Business Suite — Offline Edition",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "AARTHA offline business suite with local PDF printing and manual WhatsApp sharing.",
   "minimum_chrome_version": "114",
   "permissions": [
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "identity"
   ],
   "background": {
     "service_worker": "service-worker.js"
@@ -27,5 +28,9 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
-  }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt+KCHq98CK+10j+UMG0yXOukJAiw+FJQSTtoDpjQ0GxFJEeXekgxQwVcw/UoSAVB5Pziwo+T9ZAgZOxRNBlCoQaZr74L7TRe0PTDsQfePmtqK71FopKbOebnvOoIamn104Sctx6uETNUmipeWp3DIgoknzGvQhr5DaNdNgOO+KJq14xJnyjoF66HLooho0QjGKzm6QQ8mxCPK2uQJj9ZBYsP77vPabkTXrODpZmTiJKTSmNXQX3hsOCIWT4Twfpu/BMiMNsoeKEAS+AdviY3X6rtBzax12nbgV2lsumyzaUVQyF6bQhfPicC9OR9my7VueNJFP41duo0PELnDc0tNQIDAQAB",
+  "host_permissions": [
+    "https://www.googleapis.com/*"
+  ]
 }
