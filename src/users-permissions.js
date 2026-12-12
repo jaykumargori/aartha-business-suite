@@ -25,7 +25,7 @@ const roles=["Manager","Accountant","Sales Executive","Service Staff","Inventory
 const pageModules={sales:"sales",purchases:"purchases",quotations:"quotations",inventory:"inventory",service:"service",crm:"crm",expenses:"expenses",loans:"loans",investments:"investments",accounts:"accounts",attendance:"attendance",tasks:"tasks",insurance:"insurance",mediclaim:"mediclaim",reports:"reports",data:"data"};
 const $=s=>document.querySelector(s);
 const isAdmin=()=>["owner","admin"].includes(String(S.boot?.user?.role||"").toLowerCase());
-function canView(key){return isAdmin()?S.boot?.permissions?.modules?.[key]!==false:S.boot?.permissions?.modules?.[key]===true}
+function canView(key){return S.boot?.user?.permissions?.modules?.[key]===true}
 function labelFor(key){return modules.find(x=>x.key===key)?.label||key}
 function clone(x){return JSON.parse(JSON.stringify(x||{}))}
 function matrix(role,mode,userId){
