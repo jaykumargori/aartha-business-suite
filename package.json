@@ -16,6 +16,8 @@
     "test": "node tests/check.cjs",
     "build:extension": "node scripts/extension.cjs",
     "build:mac": "electron-builder --mac dir --arm64 && node scripts/dmg.cjs",
+    "package:mac-intel": "electron-builder --mac dir --x64 --config.electronVersion=43.9.2",
+    "build:mac-intel": "npm run package:mac-intel && node scripts/dmg.cjs x64",
     "build:windows": "electron-builder --win nsis --x64 --publish never",
     "build:demo": "node tests/check.cjs --demo",
     "verify": "node tests/verify.cjs"

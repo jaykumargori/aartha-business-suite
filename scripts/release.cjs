@@ -104,6 +104,7 @@ function sign(info) {
   const assets = {};
   for (const name of [
     "AARTHA-macOS-arm64.dmg",
+    "AARTHA-macOS-x64.dmg",
     "AARTHA-Windows-x64.exe",
     "AARTHA-Chrome.zip",
   ]) {
@@ -138,7 +139,7 @@ function sign(info) {
     info.releases[0].notes
       .map((n) => "- **" + n.kind + "** " + n.text.replace(/[<>@]/g, ""))
       .join("\n") +
-      "\n\nInternal release for macOS (Apple Silicon, ad hoc signed), Windows x64 (unsigned) and Chrome (load unpacked). The app uses update.json for verification.\n",
+      "\n\nInternal release for macOS (Apple Silicon 13+ or Intel 12+, ad hoc signed), Windows x64 (unsigned) and Chrome (load unpacked). The app uses update.json for verification.\n",
   );
 }
 if (require.main === module) {

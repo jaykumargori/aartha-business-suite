@@ -69,6 +69,10 @@ require("./browser-ui.cjs")(
         $("#updates").scrollWidth <= $("#updates").clientWidth + 1,
         "width",
       );
+      check(
+        $("#updateHero").textContent.includes("macOS · Intel"),
+        "Intel installer label",
+      );
       await click("later");
       check(!document.body.classList.contains("update-ready"), "reminder");
       let tried = "";
@@ -104,7 +108,7 @@ require("./browser-ui.cjs")(
         check: async () => ({
           version: "1.5.0",
           size: 130000000,
-          platform: "AARTHA-macOS-arm64.dmg",
+          platform: "AARTHA-macOS-x64.dmg",
           releases: [
             {
               version: "1.5.0",

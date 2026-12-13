@@ -181,8 +181,8 @@ async function setup({
     }
   }
   const platform =
-    platformName === "darwin" && architecture === "arm64"
-      ? "AARTHA-macOS-arm64.dmg"
+    platformName === "darwin" && ["arm64", "x64"].includes(architecture)
+      ? `AARTHA-macOS-${architecture}.dmg`
       : platformName === "win32" && architecture === "x64"
         ? "AARTHA-Windows-x64.exe"
         : null;
@@ -239,7 +239,9 @@ async function setup({
   });
   guarded("updates:check", async () => {
     if (!platform)
-      throw Error("Updates require macOS Apple Silicon or Windows x64.");
+      throw Error(
+        "Updates require macOS Intel, macOS Apple Silicon or Windows x64.",
+      );
     if (busy) throw Error("An update is already running.");
     offer = null;
     const res = await fetchAsset("latest/download/update.json", 25000);

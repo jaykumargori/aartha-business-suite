@@ -62,6 +62,10 @@ jobs:
             runner: macos-15
             build: mac
             file: '*-arm64.dmg'
+          - target: mac-intel
+            runner: macos-15
+            build: mac-intel
+            file: '*-x64.dmg'
     runs-on: ${{ matrix.runner }}
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -110,6 +114,7 @@ jobs:
           UPDATE_KEY: ${{ secrets.AARTHA_UPDATE_SIGNING_KEY }}
         run: |
           mv packages/*-arm64.dmg packages/AARTHA-macOS-arm64.dmg
+          mv packages/*-x64.dmg packages/AARTHA-macOS-x64.dmg
           mv packages/*.exe packages/AARTHA-Windows-x64.exe
           mv packages/*-chrome.zip packages/AARTHA-Chrome.zip
           version=$(node scripts/release.cjs sign)
@@ -124,7 +129,9 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           tag="main-${GITHUB_SHA}"
-          for ext in dmg exe zip; do
+          images=(*.dmg)
+          [[ ${#images[@]} == 2 && -s AARTHA-macOS-arm64.dmg && -s AARTHA-macOS-x64.dmg ]] || exit 1
+          for ext in exe zip; do
             files=(*."$ext")
             [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || exit 1
           done
