@@ -16,7 +16,7 @@
     "test": "node tests/check.cjs",
     "build:extension": "node scripts/extension.cjs",
     "build:mac": "electron-builder --mac dir --arm64 && node scripts/dmg.cjs",
-    "build:windows": "electron-builder --win nsis --x64",
+    "build:windows": "electron-builder --win nsis --x64 --publish never",
     "build:demo": "node tests/check.cjs --demo",
     "verify": "node tests/verify.cjs"
   },
