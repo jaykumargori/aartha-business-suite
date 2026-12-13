@@ -25,6 +25,7 @@
     "appId": "com.aartha.offline",
     "files": [
       "platforms/desktop/*.js",
+      "platforms/desktop/update-public.pub",
       "src/**/*"
     ],
     "mac": {

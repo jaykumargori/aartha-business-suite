@@ -133,7 +133,7 @@ const Registers = (() => {
       const titles = lists
         .map(
           (item, k) =>
-            `<button type="button" data-tab="${k}" aria-pressed="${i === k}">${esc(item.title)} <span>${item.count ?? item.rows.length}</span></button>`,
+            `<button type="button" data-tab="${k}" aria-pressed="${i === k}">${esc(item.title)}${item.mount && item.count == null ? "" : ` <span>${item.count ?? item.rows.length}</span>`}</button>`,
         )
         .join("");
       host.innerHTML = `<div class="reg-tabs" role="group" aria-label="Registers">${lists.length > 1 ? titles : `<h3>${esc(title)} <span>${list.count ?? list.rows.length}</span></h3>`}</div>
