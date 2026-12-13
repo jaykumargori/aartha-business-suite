@@ -39,7 +39,11 @@ function ensureAccessControl(){
  return cfg;
 }
 function userCanAccess(user,module,action='view'){
- const cfg=ensureAccessControl();if(!ACCESS_MODULES.includes(module)||cfg.modules[module]!==true)return false;
+ return effectiveAccess(ensureAccessControl(),user,module,action);
+}
+// Use the same role and override rules for access previews and local API checks.
+function effectiveAccess(cfg,user,module,action='view'){
+ if(!ACCESS_MODULES.includes(module)||cfg.modules[module]!==true)return false;
  const role=accessRoleKey(user?.role);
  if(role==='owner'||role==='admin')return true;
  const base=cfg.roles[role]||cfg.roles.staff||{};
@@ -910,7 +914,7 @@ if(method==='POST'&&path==='/api/investments/flow'){
  }else throw new Error('Select a supported investment transaction.');
  push('investment_flows',{investment_id:inv.id,flow_date:dt,flow_type:kind,amount,quantity:body._recorded_sold_quantity||null,cost_basis:body._recorded_cost_basis||null,account_name:acc,reference:body.reference||'',notes:body.notes||''});await persist();return {ok:true,principal_outstanding:inv.principal_outstanding||0,actual_return:inv.actual_return||0,current_value:inv.current_value||0,remaining_quantity:inv.quantity||0,status:inv.status};
 }
-if(method==='POST'&&path==='/api/users'){requireAdminAccess();const username=String(body.username||'').trim().toLowerCase(),pw=String(body.password||''),role=String(body.role||'Staff').trim();if(username.length<3||pw.length<10)throw new Error('Username 3+ characters and password 10+ characters.');if(state.users.some(x=>x.username===username))throw new Error('That username is already in use.');if(!ACCESS_ROLES.includes(role)||role==='Owner')throw new Error('Choose a supported non-owner role.');if(role==='Admin'&&!isOwnerRole(sessionUser.role))throw new Error('Only the Owner can create an Admin account.');const hp=await hashPassword(pw);const id=push('users',{username,password_hash:hp.digest,salt:hp.salt,role,display_name:String(body.display_name||username).trim(),active:1,permission_overrides:{},created_at:now()});auditAccessChange('USER_CREATED',{}, {id,username,display_name:body.display_name||username,role,active:1});await persist();return {id}}
+if(method==='POST'&&path==='/api/users'){requireAdminAccess();const username=String(body.username||'').trim().toLowerCase(),pw=String(body.password||''),role=String(body.role||'Staff').trim();if(username.length<3||pw.length<10)throw new Error('Username 3+ characters and password 10+ characters.');if(state.users.some(x=>x.username===username))throw new Error('That username is already in use.');if(!ACCESS_ROLES.includes(role)||role==='Owner')throw new Error('Choose a supported non-owner role.');if(role==='Admin'&&!isOwnerRole(sessionUser.role))throw new Error('Only the Owner can create an Admin account.');const hp=await hashPassword(pw);const id=push('users',{username,password_hash:hp.digest,salt:hp.salt,role,display_name:String(body.display_name||username).trim(),active:1,permission_overrides:{},created_at:now()});auditAccessChange('USER_CREATED',{}, {id,username,display_name:body.display_name||username,role,active:1},String(body.reason||''));await persist();return {id}}
 if(method==='POST'&&path==='/api/tally/commit'){const r=commitTallyImport(body||{});await persist();return r}
 if(method==='GET'&&path==='/api/tally/export/masters')return exportTallyMasters();
 if(method==='GET'&&path==='/api/tally/export/vouchers')return exportTallyVouchers();
@@ -977,5 +981,5 @@ async function saveRecoverySnapshot(reason='automatic',force=false){if(!state||!
 async function getRecoverySnapshotRecords(){const db=await openRecoveryVault();return new Promise((resolve,reject)=>{const tx=db.transaction('snapshots','readonly'),rq=tx.objectStore('snapshots').getAll();rq.onsuccess=()=>resolve((rq.result||[]).sort((a,b)=>b.id-a.id));rq.onerror=()=>reject(rq.error)})}
 async function restoreRecoverySnapshot(id){const all=await getRecoverySnapshotRecords(),rec=all.find(x=>Number(x.id)===Number(id));if(!rec)throw new Error('Recovery point not found.');await saveRecoverySnapshot('before-restore',true);const parsed=await parseBackupBytes(new Uint8Array(await rec.data.arrayBuffer()));const previousUser=Number(sessionUser?.id||sessionStorage.getItem('aartha-session')||0);state=parsed;migrateState();await persist();sessionUser=state.users.find(x=>Number(x.id)===previousUser&&x.active!==0)||null;return {ok:true,created_at:rec.created_at,company:state.company?.name||''}}
 let ready=load().catch(e=>{console.error(e);throw e});
-window.AARTHA_DB={api,backupDownload,backupBlob,parseBackupBytes,csvExport,createBackupFile,restoreFromBase64,chooseFolder,previewTallyFile,commitTallyImport,exportTallyMasters,exportTallyVouchers,ledgerTrialBalance,gstSummary,getState:()=>state,folderLabel,refresh:refreshFromStorage,clientId,investmentAccruedInterest,saveRecoverySnapshot,getRecoverySnapshots,restoreRecoverySnapshot,writeAutomaticBackupToFolder,createLicenseRequest};
+window.AARTHA_DB={api,effectiveAccess,accessRoles:Object.freeze([...ACCESS_ROLES]),accessActions:Object.freeze([...ACCESS_ACTIONS]),backupDownload,backupBlob,parseBackupBytes,csvExport,createBackupFile,restoreFromBase64,chooseFolder,previewTallyFile,commitTallyImport,exportTallyMasters,exportTallyVouchers,ledgerTrialBalance,gstSummary,getState:()=>state,folderLabel,refresh:refreshFromStorage,clientId,investmentAccruedInterest,saveRecoverySnapshot,getRecoverySnapshots,restoreRecoverySnapshot,writeAutomaticBackupToFolder,createLicenseRequest};
 })();

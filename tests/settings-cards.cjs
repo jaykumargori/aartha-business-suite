@@ -32,7 +32,7 @@ async function checkCards() {
     window.loadApp = async () => {};
     setPage("settings");
     const keys = $$(".pref-card").map((b) => b.dataset.pref);
-    check(keys.length === 11 && keys.includes("access"), "owner cards");
+    check(keys.length === 10 && keys.includes("access"), "owner cards");
     for (const key of keys) {
       const button = document.querySelector('[data-pref="' + key + '"]');
       check(button.scrollWidth <= button.clientWidth + 1, key + " overflow");
@@ -40,8 +40,8 @@ async function checkCards() {
       check($(".pref-detail .card"), key + " detail");
       if (key === "access") {
         await new Promise((resolve) => setTimeout(resolve, 10));
-        check($$(".reg-tabs button").length === 2, "access tabs");
-        $('[data-tab="1"]').click();
+        check($$(".reg-tabs button").length === 4, "access tabs");
+        $('[data-tab="3"]').click();
         check(
           $(".reg-pager").textContent.includes("of 121 records"),
           "full audit history",
@@ -86,7 +86,7 @@ async function checkCards() {
     S.boot.user.role = "Staff";
     setPage("settings");
     check(
-      $$(".pref-card").length === 8 &&
+      $$(".pref-card").length === 7 &&
         !$(
           '[data-pref="reset"],[data-pref="corrections"],[data-pref="access"]',
         ),

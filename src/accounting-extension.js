@@ -149,9 +149,9 @@ const settingsGroups = [
         "restore",
       ],
       [
-        "users",
-        "Users & access",
-        "Manage team members and roles",
+        "access",
+        "Users & Permissions",
+        "Manage team members, modules, roles and activity",
         5,
         "staff owner accountant manager",
       ],
@@ -198,7 +198,7 @@ function settingsIndex(query = "") {
         const cards = items
           .filter(
             ([key, ...terms]) =>
-              ((key !== "reset" && key !== "corrections") ||
+              ((key !== "reset" && key !== "corrections" && key !== "access") ||
                 isSettingsAdmin()) &&
               [group, key, ...terms]
                 .join(" ")
@@ -227,6 +227,7 @@ function isSettingsAdmin() {
 }
 window.settingsPage = function () {
   const key = S.settingsSection;
+  if (key === "access" || key === "users") return window.AARTHA_ACCESS.page();
   if (key) {
     const panel = settingsDetail(key);
     if (panel)
@@ -262,8 +263,7 @@ function settingsDetail(key) {
     return "";
   if (key === "corrections") return window.adminCorrectionPanel();
 
-  const c = S.boot.company,
-    users = D().users || [];
+  const c = S.boot.company;
   const admin = isSettingsAdmin();
   const lic = S.boot.license || { state: "unlicensed", label: "Not activated" };
   const licPayload = lic.payload || {};
@@ -279,17 +279,6 @@ function settingsDetail(key) {
     return `<div class="card settings-card"><h3>Computer data folder</h3><p>Each company has its own AARTHA company database file in this selected folder. Successful saves are written to the active company's computer file before the Chrome recovery cache is updated.</p><div class="path-box">${esc(S.boot.data_folder)}</div><div class="actions"><button class="btn primary" onclick="changeDataFolder()">Change database folder</button><button class="btn" onclick="openDataFolder()">Open folder</button></div><p class="module-note" style="margin-top:10px">If Chrome permission is cleared, select this same folder again at sign-in. The database remains on the computer. Do not open the same live file concurrently from multiple computers.</p></div>`;
   if (key === "backup")
     return `<div class="card settings-card"><h3>Backup & recovery</h3><p>Create a portable AARTHA backup. Keep an additional copy on a separate drive.</p><div class="actions"><button class="btn primary" onclick="createBackup()">Create local backup</button><button class="btn" onclick="downloadBackup()">Download backup</button><button class="btn" onclick="openRecoveryPoints()">View recovery points</button></div><p class="module-note" style="margin-top:10px">Automatic recovery points are also retained in the local recovery vault. They are not a substitute for a separate backup.</p></div>`;
-  if (key === "users")
-    return admin
-      ? `<div class="card settings-card"><h3>Users & access</h3><p>Manage employee logins, company modules, roles and detailed permissions in one place.</p>${table(
-          ["User", "Role", "Status"],
-          users.map(
-            (x) =>
-              `<tr><td><strong>${esc(x.display_name)}</strong><div class="module-note">${esc(x.username)}</div></td><td>${esc(x.role)}</td><td>${x.active ? "Active" : "Disabled"}</td></tr>`,
-          ),
-        )}<button class="btn primary" style="margin-top:10px" onclick="S.settingsSection='access';loadAarthaAccessControl()">Open Users & Permissions</button></div>`
-      : `<div class="card settings-card"><h3>Users & access</h3><p>Only the Owner or an Admin can view and manage employee accounts and permissions.</p></div>`;
-
   function form(title, help, fields) {
     return `<section class="card settings-card"><h3>${title}</h3><p>${help}</p><form id="companyForm" class="form-grid">${fields}<div class="field full"><button class="btn primary" type="submit">Save changes</button></div></form></section>`;
   }

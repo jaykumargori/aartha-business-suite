@@ -1,141 +1,670 @@
 /* AARTHA Users & Permissions — company module controls, role templates and audit trail. */
-(function(){
-"use strict";
-const modules=[
- {key:"sales",label:"Sales",desc:"Invoices, receipts and customer sales"},
- {key:"purchases",label:"Purchase",desc:"Vendor bills and supplier payments"},
- {key:"service",label:"Service Center",desc:"Service jobs, repairs and parts"},
- {key:"expenses",label:"Expenses",desc:"Business expenses and payments"},
- {key:"mediclaim",label:"Mediclaim",desc:"Mediclaim policies and renewals"},
- {key:"investments",label:"Investment",desc:"Investments, returns and capital"},
- {key:"inventory",label:"Inventory",desc:"Products, stock, serials and adjustments"},
- {key:"quotations",label:"Quotations",desc:"Estimates and quotations"},
- {key:"loans",label:"EMI / Loans",desc:"Loan schedules and repayments"},
- {key:"attendance",label:"Attendance & Team",desc:"Employees and attendance"},
- {key:"tasks",label:"Tasks",desc:"Assigned work and reminders"},
- {key:"insurance",label:"Insurance",desc:"Insurance policies and renewals"},
- {key:"accounts",label:"Accounts & Cashbook",desc:"Ledgers, journals and cashbook"},
- {key:"crm",label:"Customers & Vendors",desc:"Party masters and contact details"},
- {key:"reports",label:"Reports",desc:"Business and financial reports"},
- {key:"data",label:"Data Exchange",desc:"Tally import/export and CSV exchange"}
-];
-const actions=["view","create","edit","delete","approve","print","export"];
-const actionLabels={view:"View",create:"Create",edit:"Edit",delete:"Delete",approve:"Approve",print:"Print",export:"Export"};
-const roles=["Manager","Accountant","Sales Executive","Service Staff","Inventory Staff","Staff","Custom Role"];
-const pageModules={sales:"sales",purchases:"purchases",quotations:"quotations",inventory:"inventory",service:"service",crm:"crm",expenses:"expenses",loans:"loans",investments:"investments",accounts:"accounts",attendance:"attendance",tasks:"tasks",insurance:"insurance",mediclaim:"mediclaim",reports:"reports",data:"data"};
-const $=s=>document.querySelector(s);
-const isAdmin=()=>["owner","admin"].includes(String(S.boot?.user?.role||"").toLowerCase());
-function canView(key){return S.boot?.user?.permissions?.modules?.[key]===true}
-function canPerform(key,action){return S.boot?.user?.permissions?.actions?.[key]?.[action]===true}
-function labelFor(key){return modules.find(x=>x.key===key)?.label||key}
-function clone(x){return JSON.parse(JSON.stringify(x||{}))}
-function matrix(role,mode,userId){
- const cfg=S.accessControl||{},roleKey=String(role||"manager").toLowerCase();
- const source=mode==="user"?(S.accessUserOverrides||{}):(cfg.roles?.[roleKey]||{});
- return '<div class="access-matrix-wrap"><table class="access-matrix"><thead><tr><th>Module</th>'+actions.map(a=>'<th>'+actionLabels[a]+'</th>').join("")+'</tr></thead><tbody>'+
- modules.map(m=>'<tr><th><strong>'+m.label+'</strong><small>'+m.desc+'</small></th>'+actions.map(a=>{
-  if(mode==="user"){
-   const v=source[m.key]?.[a]||"inherit";
-   return '<td><select aria-label="'+m.label+' '+actionLabels[a]+' override" onchange="setAccessUserOverride(\''+m.key+'\',\''+a+'\',this.value)"><option value="inherit" '+(v==="inherit"?"selected":"")+'>Inherit</option><option value="allow" '+(v==="allow"?"selected":"")+'>Allow</option><option value="deny" '+(v==="deny"?"selected":"")+'>Deny</option></select></td>';
+(function () {
+  "use strict";
+  const modules = [
+    {
+      key: "sales",
+      label: "Sales",
+      desc: "Invoices, receipts and customer sales",
+    },
+    {
+      key: "purchases",
+      label: "Purchase",
+      desc: "Vendor bills and supplier payments",
+    },
+    {
+      key: "service",
+      label: "Service Centre",
+      desc: "Service jobs, repairs and parts",
+    },
+    {
+      key: "expenses",
+      label: "Expenses",
+      desc: "Business expenses and payments",
+    },
+    {
+      key: "mediclaim",
+      label: "Mediclaim",
+      desc: "Mediclaim policies and renewals",
+    },
+    {
+      key: "investments",
+      label: "Investments",
+      desc: "Investments, returns and capital",
+    },
+    {
+      key: "inventory",
+      label: "Inventory",
+      desc: "Products, stock, serials and adjustments",
+    },
+    {
+      key: "quotations",
+      label: "Quotations",
+      desc: "Estimates and quotations",
+    },
+    {
+      key: "loans",
+      label: "EMI / Loans",
+      desc: "Loan schedules and repayments",
+    },
+    {
+      key: "attendance",
+      label: "Attendance & Team",
+      desc: "Employees and attendance",
+    },
+    { key: "tasks", label: "Tasks", desc: "Assigned work and reminders" },
+    {
+      key: "insurance",
+      label: "Insurance",
+      desc: "Insurance policies and renewals",
+    },
+    {
+      key: "accounts",
+      label: "Accounts & Cashbook",
+      desc: "Ledgers, journals and cashbook",
+    },
+    {
+      key: "crm",
+      label: "Customers & Vendors",
+      desc: "Party masters and contact details",
+    },
+    {
+      key: "reports",
+      label: "Reports",
+      desc: "Business and financial reports",
+    },
+    {
+      key: "data",
+      label: "Data Exchange",
+      desc: "Tally import/export and CSV exchange",
+    },
+  ];
+  const actions = window.AARTHA_DB.accessActions;
+  const actionLabels = {
+    view: "View",
+    create: "Create",
+    edit: "Edit",
+    delete: "Delete",
+    approve: "Approve",
+    print: "Print",
+    export: "Export",
+  };
+  const roles = window.AARTHA_DB.accessRoles.filter(
+    (role) => !["Owner", "Admin"].includes(role),
+  );
+  const pageModules = Object.fromEntries(modules.map(({ key }) => [key, key]));
+  const $ = (s) => document.querySelector(s);
+  const isAdmin = () =>
+    ["owner", "admin"].includes(String(S.boot?.user?.role || "").toLowerCase());
+  function canView(key) {
+    return S.boot?.user?.permissions?.modules?.[key] === true;
   }
-  const checked=source[m.key]?.[a]===true;
-  return '<td><input type="checkbox" aria-label="'+role+' '+m.label+' '+actionLabels[a]+'" '+(checked?"checked":"")+' onchange="setAccessRolePermission(\''+roleKey+'\',\''+m.key+'\',\''+a+'\',this.checked)"></td>';
- }).join("")+'</tr>').join("")+'</tbody></table></div>';
-}
-function accessPage(){
- if(!isAdmin())return '<div class="card settings-card"><h3>Users & Permissions</h3><p>Only the Owner or an Admin can manage company modules, roles and user access.</p></div>';
- if(!S.accessControl)return '<div class="card settings-card"><h3>Users & Permissions</h3><p>Loading access settings…</p><button class="btn" onclick="loadAarthaAccessControl()">Refresh</button></div>';
- const cfg=S.accessControl,users=S.accessUsers||[],selected=users.find(u=>Number(u.id)===Number(S.accessSelectedUser)),selectedRole=S.accessRole||"manager";
- const moduleCards=modules.map(m=>'<label class="access-module-card"><input type="checkbox" '+(cfg.modules?.[m.key]!==false?"checked":"")+' onchange="setAarthaModuleEnabled(\''+m.key+'\',this.checked)"><span><strong>'+m.label+'</strong><small>'+m.desc+'</small></span><em class="'+(cfg.modules?.[m.key]!==false?"enabled":"disabled")+'">'+(cfg.modules?.[m.key]!==false?"Enabled":"Disabled")+'</em></label>').join("");
- const userRows=users.map(u=>'<tr><td><strong>'+esc(u.display_name||u.username)+'</strong><small class="access-subline">'+esc(u.username)+'</small></td><td>'+esc(u.role)+'</td><td><span class="access-status '+(u.active?"on":"off")+'">'+(u.active?"Active":"Disabled")+'</span></td><td>'+(String(u.role).toLowerCase()==="owner"?'<span class="access-protected">Protected owner</span>':'<button class="btn sm" onclick="selectAarthaAccessUser('+Number(u.id)+')">Configure</button>')+'</td></tr>');
- const roleOpts=roles.map(r=>'<option value="'+r.toLowerCase()+'" '+(selectedRole===r.toLowerCase()?"selected":"")+'>'+r+'</option>').join("");
- const userRoleOpts=roles.map(r=>'<option value="'+r+'">'+r+'</option>').join("")+(String(S.boot.user.role).toLowerCase()==="owner"?'<option value="Admin">Admin</option>':"");
- const userOpts=users.filter(u=>String(u.role).toLowerCase()!=="owner").map(u=>'<option value="'+u.id+'" '+(selected&&Number(selected.id)===Number(u.id)?"selected":"")+'>'+esc(u.display_name||u.username)+' · '+esc(u.role)+'</option>').join("");
- const selectedEditor=selected?'<div class="access-user-editor"><div class="access-user-heading"><div><strong>'+esc(selected.display_name||selected.username)+'</strong><small>'+esc(selected.username)+' · '+esc(selected.role)+'</small></div><span class="access-status '+(selected.active?"on":"off")+'">'+(selected.active?"Active":"Disabled")+'</span></div><form id="accessUserForm" onsubmit="saveAarthaAccessUser(event)"><input type="hidden" name="id" value="'+selected.id+'"><div class="form-grid"><div class="field"><label>Display name</label><input name="display_name" value="'+esc(selected.display_name||"")+'" required></div><div class="field"><label>Username</label><input name="username" value="'+esc(selected.username||"")+'" minlength="3" required></div><div class="field"><label>Role</label><select name="role" id="accessUserRole">'+roles.map(r=>'<option value="'+r+'" '+(selected.role===r?"selected":"")+'>'+r+'</option>').join("")+(String(S.boot.user.role).toLowerCase()==="owner"?'<option value="Admin" '+(selected.role==="Admin"?"selected":"")+'>Admin</option>':"")+'</select></div><div class="field"><label>New password (optional)</label><input name="password" type="password" minlength="10" placeholder="Leave blank to keep current password"></div><div class="field"><label>Change reason (audit log)</label><input name="reason" placeholder="Why are these access changes needed?"></div><label class="access-active-toggle"><input type="checkbox" name="active" '+(selected.active?"checked":"")+'> Account active</label></div><h4>Individual permission overrides</h4><p class="module-note">Inherit uses the selected role settings. Allow or Deny changes access for this employee only.</p>'+matrix(selected.role,"user",selected.id)+'<div class="actions"><button class="btn primary" type="submit">Save user changes</button><button class="btn" type="button" onclick="clearAarthaAccessUser()">Close editor</button></div></form></div>':'<p class="module-note">Choose a team member to configure individual access. Individual overrides take priority over the role template.</p>';
- const auditRows=(S.accessAudit||[]).map(a=>'<tr><td>'+esc(a.action||"Change")+'</td><td>'+esc(a.changed_by||a.created_by||a.actor||"Unknown")+'</td><td data-sort-value="'+esc(a.changed_at||a.event_at||a.created_at||"")+'">'+esc((a.changed_at||a.event_at||a.created_at)?new Date(a.changed_at||a.event_at||a.created_at).toLocaleString("en-IN"):"—")+'</td><td>'+esc(a.reason||a.details||"—")+'</td></tr>');
- return Registers.page('<div class="access-page">'+
- '<div class="access-summary"><div><span class="eyebrow">COMPANY CONFIGURATION</span><h2>Users & Permissions</h2><p>Choose the modules this business uses, then control what each role and employee can do.</p></div><div class="access-summary-count"><strong>'+modules.filter(m=>cfg.modules?.[m.key]!==false).length+'</strong><small>of '+modules.length+' modules enabled</small></div></div>'+
- '<section class="card access-panel"><div class="access-panel-head"><div><h3>1 · Company module settings</h3><p>Disabled modules disappear from the navigation for every user. Their existing records remain safely stored.</p></div><div class="access-inline-actions"><button class="btn sm" onclick="setAllAarthaModules(true)">Enable all</button><button class="btn sm" onclick="setAllAarthaModules(false)">Disable all</button></div></div><div class="access-module-grid">'+moduleCards+'</div></section>'+
- '<section class="card access-panel"><div class="access-panel-head"><div><h3>2 · Team members</h3><p>Create individual logins and assign each person a role. The Owner account is protected.</p></div></div><div class="access-user-create"><form id="accessCreateUserForm" onsubmit="createAarthaAccessUser(event)"><div class="form-grid"><div class="field"><label>Employee display name</label><input name="display_name" placeholder="Full name" required></div><div class="field"><label>Username</label><input name="username" minlength="3" placeholder="Login username" required></div><div class="field"><label>Temporary password (10+ characters)</label><input name="password" type="password" minlength="10" required></div><div class="field"><label>Role</label><select name="role">'+userRoleOpts+'</select></div></div><button class="btn primary" type="submit">＋ Create user</button></form></div>', [
- Registers.list('Team members','Status',['Employee','Role','Status','Actions'],userRows,'No users created yet.'),
- Registers.list('Permission audit log','Change',['Change','Changed by','Date & time','Reason'],auditRows,'No permission changes recorded yet.','<button class="btn sm" onclick="loadAarthaAccessControl()">Refresh log</button>')
- ],
- selectedEditor+'</section>'+
- '<section class="card access-panel"><div class="access-panel-head"><div><h3>3 · Role permission templates</h3><p>Configure View, Create, Edit, Delete, Approve, Print and Export rights for each role.</p></div><div class="field access-role-select"><label>Role template</label><select onchange="selectAarthaAccessRole(this.value)">'+roleOpts+'</select></div></div><div class="module-note">Owner and Admin accounts have administrator control and cannot be restricted by a role template. Module activation still applies to them.</div>'+matrix(selectedRole,"role")+'<div class="actions"><button class="btn primary" onclick="saveAarthaAccessControl()">Save module & role settings</button></div></section>'+
- '<div class="access-footer-note">Security note: permissions are checked in AARTHA’s local data API as well as the interface. Disabling a module hides it; it does not erase its data.</div></div>');
-}
-async function loadAarthaAccessControl(){
- try{const r=await api("/api/access-control");S.accessControl=r.config;S.accessUsers=r.users||[];S.accessAudit=r.audit||[];if(!S.accessRole)S.accessRole="manager";if(S.accessSelectedUser&&!S.accessUsers.some(u=>Number(u.id)===Number(S.accessSelectedUser)))S.accessSelectedUser=null;renderPage()}catch(e){toast(e.message,true)}
-}
-function setAarthaModuleEnabled(key,value){if(!S.accessControl)return;S.accessControl.modules[key]=!!value;renderPage()}
-function setAllAarthaModules(value){if(!S.accessControl)return;modules.forEach(m=>S.accessControl.modules[m.key]=!!value);renderPage()}
-function setAccessRolePermission(role,module,action,value){if(!S.accessControl)return;if(!S.accessControl.roles[role])S.accessControl.roles[role]={};if(!S.accessControl.roles[role][module])S.accessControl.roles[role][module]={};S.accessControl.roles[role][module][action]=!!value}
-function selectAarthaAccessRole(role){S.accessRole=role;renderPage()}
-async function saveAarthaAccessControl(){
- try{await api("/api/access-control","POST",{config:S.accessControl,reason:"Administrator saved company modules and role permission templates"});const r=await api("/api/access-control");S.accessControl=r.config;S.accessAudit=r.audit||[];await loadApp();if(S.page!=="settings"){S.page="settings";S.settingsSection="access"}renderPage();toast("Module and role permissions saved.")}catch(e){toast(e.message,true)}
-}
-async function createAarthaAccessUser(event){
- event.preventDefault();const form=event.target;if(!form.reportValidity())return;const d=Object.fromEntries(new FormData(form));try{await api("/api/users","POST",d);form.reset();await loadAarthaAccessControl();toast("User account created.")}catch(e){toast(e.message,true)}
-}
-function selectAarthaAccessUser(id){
- const u=(S.accessUsers||[]).find(x=>Number(x.id)===Number(id));if(!u)return;S.accessSelectedUser=Number(id);S.accessUserOverrides=clone(u.permission_overrides||{});renderPage()
-}
-function clearAarthaAccessUser(){S.accessSelectedUser=null;S.accessUserOverrides={};renderPage()}
-function setAccessUserOverride(module,action,value){
- if(!S.accessUserOverrides)S.accessUserOverrides={};if(!S.accessUserOverrides[module])S.accessUserOverrides[module]={};
- if(value==="inherit")delete S.accessUserOverrides[module][action];else S.accessUserOverrides[module][action]=value;
- if(!Object.keys(S.accessUserOverrides[module]).length)delete S.accessUserOverrides[module];
-}
-async function saveAarthaAccessUser(event){
- event.preventDefault();const form=event.target;if(!form.reportValidity())return;const f=new FormData(form),id=Number(f.get("id"));
- const payload={display_name:f.get("display_name"),username:f.get("username"),role:f.get("role"),active:form.elements.active.checked,permission_overrides:S.accessUserOverrides||{},reason:f.get("reason")||""};
- if(f.get("password"))payload.password=f.get("password");
- try{await api("/api/users/"+id,"PATCH",payload);S.accessSelectedUser=null;S.accessUserOverrides={};await loadAarthaAccessControl();toast("User permissions updated.")}catch(e){toast(e.message,true)}
-}
-function applyNavigationAccess(){
- const nav=$("#nav");if(!nav||!S.boot)return;
- nav.querySelectorAll(".nav-item").forEach(b=>{const mod=pageModules[b.dataset.page];b.hidden=!!mod&&!canView(mod)});
- nav.querySelectorAll(".nav-label").forEach(label=>{let next=label.nextElementSibling,visible=false;while(next&&!next.classList.contains("nav-label")){if(next.classList.contains("nav-item")&&!next.hidden)visible=true;next=next.nextElementSibling}label.hidden=!visible});
-}
-const originalSettingsPage=window.settingsPage;
-window.settingsPage=function(){
- if(S.settingsSection==="access"){
-  const view=accessPage();
-  const back='<div class="pref-detail"><button class="btn" data-pref="">← All settings</button>';
-  if(typeof view==="string")return back+view+'</div>';
-  view.before=back+view.before;
-  view.after+='</div>';
-  return view;
+  function canPerform(key, action) {
+    return S.boot?.user?.permissions?.actions?.[key]?.[action] === true;
+  }
+  const lower = (s) => String(s || "").toLowerCase();
+  const owner = () => lower(S.boot.user.role) === "owner";
+  const inAccess = () =>
+    S.page === "settings" &&
+    ["access", "users"].includes(S.settingsSection) &&
+    isAdmin();
+  const scope = () =>
+    JSON.stringify([
+      S.boot?.active_company_id,
+      S.boot?.user?.id,
+      S.boot?.user?.role,
+    ]);
+  const options = (values, value) =>
+    values
+      .map((x) => `<option ${x === value ? "selected" : ""}>${esc(x)}</option>`)
+      .join("");
+  const can = (cfg, u, k, a = "view") =>
+    !!u.active && window.AARTHA_DB.effectiveAccess(cfg, u, k, a);
+  const exceptions = (u) =>
+    Object.values(u.permission_overrides || {}).reduce(
+      (sum, mod) => sum + Object.keys(mod).length,
+      0,
+    );
+  const modEnabled = (cfg, k) => cfg.modules[k] !== false;
+  let session;
+
+  async function load(current) {
+    if (current.loading) return;
+    current.loading = true;
+    current.error = false;
+    try {
+      const data = await api("/api/access-control");
+      if (session !== current || !inAccess() || scope() !== current.scope)
+        return;
+      current.base = data.config;
+      current.draft = structuredClone(data.config);
+      current.users = data.users || [];
+      current.audit = data.audit || [];
+    } catch (e) {
+      current.error = true;
+      toast(e.message, true);
+    } finally {
+      current.loading = false;
+      if (current === session && inAccess() && scope() === current.scope)
+        renderPage();
+    }
+  }
+
+  function configChanges(base, draft) {
+    const changes = [];
+    for (const { key, label } of modules) {
+      if (modEnabled(base, key) !== modEnabled(draft, key))
+        changes.push(
+          `${modEnabled(draft, key) ? "Enable" : "Disable"} ${label} for everyone`,
+        );
+      for (const role of roles) {
+        const r = lower(role);
+        for (const a of actions) {
+          const v = draft.roles?.[r]?.[key]?.[a];
+          if (v !== base.roles?.[r]?.[key]?.[a])
+            changes.push(
+              `${role} · ${label} · ${v ? "Allow" : "Deny"} ${lower(actionLabels[a])}`,
+            );
+        }
+      }
+    }
+    return changes;
+  }
+  function teamList(users, cfg) {
+    const rows = users.map((u) => {
+      const n = modules.filter((m) => can(cfg, u, m.key)).length;
+      const protectedRole =
+        lower(u.role) === "owner" || (lower(u.role) === "admin" && !owner());
+      return `<tr><td><div class="member-id" data-initials="${esc(initials(u.display_name || u.username))}"><strong>${esc(u.display_name || u.username)}</strong><small>@${esc(u.username)}</small></div></td><td>${esc(u.role)}</td><td data-sort-value="${n}"><meter min="0" max="${modules.length}" value="${n}"></meter>${n} / ${modules.length}</td><td><span class="pill ${u.active ? "paid" : ""}">${u.active ? "Active" : "Inactive"}</span></td><td>${protectedRole ? '<span class="muted">Protected</span>' : `<button class="link-button" data-member="${Number(u.id)}">Manage ›</button>`}</td></tr>`;
+    });
+    return Registers.list(
+      "Team members",
+      "Status",
+      ["Member", "Role", "Modules", "Status", "Actions"],
+      rows,
+      "Add a team member to get started.",
+    );
+  }
+  function activityList(audit) {
+    const labels = {
+      USER_CREATED: "Member added",
+      USER_UPDATED: "Member updated",
+      MODULES_AND_ROLE_PERMISSIONS_UPDATED: "Access settings updated",
+    };
+    return Registers.list(
+      "Activity log",
+      "Change",
+      ["Change", "Changed by", "Date & time", "Reason"],
+      audit.map((a) => {
+        const at = a.changed_at || a.event_at || a.created_at;
+        return `<tr><td>${esc(labels[a.action] || a.action || "Change")}<small>${esc(a.after?.display_name || a.after?.username || "")}</small></td><td>${esc(a.changed_by || a.created_by || a.actor || "Unknown")}</td><td data-sort-value="${esc(at)}">${esc(at ? new Date(at).toLocaleString("en-IN") : "—")}</td><td class="access-reason">${esc(a.reason || a.details || "—")}</td></tr>`;
+      }),
+      "No activity recorded yet.",
+      '<button class="btn sm" data-access="refresh">Refresh log</button>',
+    );
+  }
+  function accessPage() {
+    const back = '<button class="btn" data-pref="">← All settings</button>';
+    if (!isAdmin())
+      return (
+        '<div class="pref-detail">' +
+        back +
+        '<div class="card panel">Only the Owner or an Admin can manage access.</div></div>'
+      );
+    if (!session || session.scope !== scope()) {
+      session = { scope: scope() };
+      load(session);
+    }
+    const { users, base, draft, audit, error } = session;
+    if (!draft)
+      return `<div class="pref-detail">${back}<div class="card panel" role="status">${error ? '<button class="btn" data-access="refresh">Retry loading permissions</button>' : "Loading permissions…"}</div></div>`;
+    const count = modules.filter((m) => modEnabled(draft, m.key)).length;
+    const before = `<div class="pref-detail access-page">${back}${pageHead("COMPANY CONFIGURATION", "Users & Permissions", "Manage team accounts, company modules and role permissions.", `<button class="btn primary" data-access="add">＋ Add member</button>`)}
+ <div class="stat-grid">${stat("Active members", users.filter((u) => u.active).length, `${users.length} team accounts`, "◎")}${stat("Enabled modules", `${count} / ${modules.length}`, "Company-wide availability", "▦")}${stat("Role templates", roles.length, "Customisable roles", "◇")}${stat(
+   "Individual exceptions",
+   users.reduce((n, u) => n + exceptions(u), 0),
+   "Allow or deny overrides",
+   "☷",
+ )}</div>`;
+    return Registers.page(
+      before,
+      [
+        teamList(users, draft),
+        Registers.panel("Modules", count, (el, state) =>
+          controls(el, state, false),
+        ),
+        Registers.panel("Role permissions", roles.length, (el, state) =>
+          controls(el, state, true),
+        ),
+        activityList(audit),
+      ],
+      `<div class="access-pending" hidden><strong role="status"></strong><button class="btn" data-access="discard">Discard</button><button class="btn primary" data-access="review">Review changes →</button></div></div>`,
+    );
+  }
+  function pending() {
+    const bar = $(".access-pending");
+    if (!bar) return;
+    const n = configChanges(session.base, session.draft).length;
+    bar.hidden = !n;
+    bar.querySelector("strong").textContent =
+      `${n} unsaved ${n === 1 ? "change" : "changes"} · Previewing access`;
+  }
+  function controls(el, state, isRole) {
+    const { draft, users } = session;
+    state.role ??= roles[0];
+    el.innerHTML = `<div class="reg-tools"><input type="search" placeholder="Search modules" aria-label="Search modules" value="${esc(state.query)}">${isRole ? `<label>Role &nbsp;<select aria-label="Role template">${options(roles, state.role)}</select></label>` : `<select aria-label="Module status"><option value="">All modules</option>${options(["Enabled", "Disabled"], state.filter)}</select><div class="reg-actions"><button class="btn sm" data-all="true">Enable all</button><button class="btn sm" data-all="false">Disable all</button></div>`}</div><p class="access-note"></p><div class="access-results"></div>`;
+    const area = el.querySelector(".access-results");
+    function draw() {
+      const shown = modules.filter(
+        (m) =>
+          `${m.label} ${m.desc}`
+            .toLowerCase()
+            .includes(lower(state.query.trim())) &&
+          (isRole ||
+            !state.filter ||
+            modEnabled(draft, m.key) === (state.filter === "Enabled")),
+      );
+      const n = users.filter((u) => lower(u.role) === lower(state.role)).length;
+      el.querySelector(".access-note").textContent = isRole
+        ? `${n} ${n === 1 ? "member uses" : "members use"} this role. Individual exceptions take precedence. Disabled modules keep their settings.`
+        : "Turning off a module hides it for everyone and keeps existing records. Bulk actions apply to all modules.";
+      area.innerHTML = !shown.length
+        ? '<p class="access-note">No matches. Try another search or filter.</p>'
+        : isRole
+          ? roleMatrix(shown, draft, state.role)
+          : `<div class="access-tiles">${shown
+              .map(({ key, label, desc }) => {
+                const on = modEnabled(draft, key);
+                return `<label><span><strong>${label}</strong><small>${desc}</small></span><span>${on ? "Enabled" : "Disabled"}</span><input type="checkbox" role="switch" aria-label="${label}" data-module="${key}" ${on ? "checked" : ""}></label>`;
+              })
+              .join("")}</div>`;
+    }
+    el.querySelector("input").oninput = (e) => {
+      state.query = e.target.value;
+      draw();
+    };
+    el.querySelector("select").onchange = (e) => {
+      state[isRole ? "role" : "filter"] = e.target.value;
+      draw();
+    };
+    el.querySelectorAll("[data-all]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          for (const m of modules)
+            draft.modules[m.key] = b.dataset.all === "true";
+          renderPage();
+        }),
+    );
+    area.onchange = ({ target }) => {
+      const { module, permission } = target.dataset;
+      if (permission) {
+        draft.roles[lower(state.role)][module][permission] = target.checked;
+        pending();
+      } else {
+        draft.modules[module] = target.checked;
+        renderPage();
+        $(`[data-module="${module}"]`)?.focus({ preventScroll: true });
+      }
+    };
+    draw();
+  }
+  function roleMatrix(shown, cfg, role) {
+    return `<div class="table-wrap"><table class="data-table role-matrix"><thead><tr><th>Module</th>${actions.map((a) => `<th>${actionLabels[a]}</th>`).join("")}</tr></thead><tbody>${shown
+      .map((m) => {
+        const off = !modEnabled(cfg, m.key);
+        return `<tr><td>${m.label} ${off ? '<span class="pill">Off</span>' : ""}</td>${actions.map((a) => `<td><input type="checkbox" aria-label="${role} ${m.label} ${a}" data-module="${m.key}" data-permission="${a}" ${off ? "disabled" : ""} ${cfg.roles?.[lower(role)]?.[m.key]?.[a] ? "checked" : ""}></td>`).join("")}</tr>`;
+      })
+      .join("")}</tbody></table></div>`;
+  }
+
+  const cancel =
+    '<button type="button" class="btn" onclick="closeModal()">Cancel</button>';
+  function reviewList(lines) {
+    return `<ul class="access-changes">${lines.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>`;
+  }
+  function affected(u, from, to, next = u) {
+    return modules.some((m) =>
+      actions.some((a) => can(from, u, m.key, a) !== can(to, next, m.key, a)),
+    );
+  }
+  async function persist(path, method, payload, config = false) {
+    const current = session;
+    if (!current || !inAccess() || current.scope !== scope() || current.saving)
+      return;
+    current.saving = true;
+    const button = $("#modalBackdrop [type=submit]");
+    button.disabled = true;
+    try {
+      const result = await api(path, method, payload);
+      if (current !== session) return;
+      closeModal();
+      if (config) {
+        current.base = result.config || structuredClone(payload.config);
+        current.draft = structuredClone(current.base);
+      }
+      toast(config ? "Access settings saved." : "Member saved.");
+      try {
+        const r = await api("/api/access-control");
+        if (current !== session) return;
+        current.users = r.users;
+        current.audit = r.audit;
+      } catch (e) {
+        toast("Saved. Refresh the activity log to reload members.", true);
+      }
+      if (current === session) await loadApp();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      button.disabled = false;
+      current.saving = false;
+    }
+  }
+  function review() {
+    const { base, draft, users } = session;
+    const lines = configChanges(base, draft);
+    const people = users.filter((u) => affected(u, base, draft));
+    modal(
+      "Review access changes",
+      `<form id="accessReview">
+ <div class="info-strip"><b>${people.length} ${people.length === 1 ? "account" : "accounts"} affected</b><p>${people.map((u) => esc(u.display_name || u.username)).join(", ")}</p></div>
+ ${reviewList(lines)}
+ ${field("Reason for change", "reason", "text", "", 'required pattern=".*\\S.*" maxlength="250" placeholder="Recorded in the activity log"')}</form>`,
+      `${cancel}<button type="submit" form="accessReview" class="btn primary">Apply changes</button>`,
+      true,
+    );
+    $("#accessReview").onsubmit = (e) => {
+      e.preventDefault();
+      persist(
+        "/api/access-control",
+        "POST",
+        { config: draft, reason: e.target.elements.reason.value.trim() },
+        true,
+      );
+    };
+  }
+  function memberDrawer(u) {
+    const { base } = session;
+    if (
+      u &&
+      (lower(u.role) === "owner" || (lower(u.role) === "admin" && !owner()))
+    )
+      return;
+    const overrides = structuredClone(u?.permission_overrides || {});
+    const roleChoices = owner() ? [...roles, "Admin"] : roles;
+    const title = u ? "Manage member" : "Add team member";
+    modal(
+      title,
+      `<form id="memberForm"><div id="memberFields">
+ <div class="form-grid">
+ ${field("Display name", "display_name", "text", u?.display_name || "", 'required maxlength="100" autocomplete="off"')}
+ ${field("Username", "username", "text", u?.username || "", 'required minlength="3" autocomplete="off"')}
+ ${selectField(
+   "Role",
+   "role",
+   roleChoices.map((r) => [r, r]),
+   u?.role || "Staff",
+ )}
+ ${field(u ? "New password (optional)" : "Temporary password", "password", "password", "", `${u ? "" : "required"} minlength="10" autocomplete="new-password" placeholder="At least 10 characters"`)}
+ </div>
+ ${
+   u
+     ? `<label class="access-active"><input type="checkbox" name="active" ${u.active ? "checked" : ""}> Active account</label>
+ <div class="form-section">Individual permissions</div>
+ <div id="exceptions"></div>`
+     : '<p class="module-note">The new member starts with the selected role. You can add individual exceptions from Manage.</p>'
  }
- let html=originalSettingsPage?originalSettingsPage():"";
- if(isAdmin()&&html.includes('<div id="prefIndex">')){
-  html=html.replace('<div id="prefIndex">','<div id="prefIndex"><section><h2 class="eyebrow">ACCESS CONTROL</h2><div class="pref-grid"><button class="card pref-card" data-pref="access"><span class="pref-symbol">♙</span><span class="pref-arrow">›</span><strong>Users & Permissions</strong><span>Enable company modules, manage team accounts, roles and detailed access rights.</span></button></div></section>');
- }
- return html;
-};
-const originalRenderPage=window.renderPage;
-if(originalRenderPage)window.renderPage=function(){
- const mod=pageModules[S.page];
- if(mod&&!canView(mod)){S.page="dashboard";if(typeof toast==="function")toast("This module is disabled or not assigned to your account.",true)}
- const result=originalRenderPage.apply(this,arguments);applyNavigationAccess();return result;
-};
-const originalLoadApp=window.loadApp;
-if(originalLoadApp)window.loadApp=async function(){const result=await originalLoadApp.apply(this,arguments);applyNavigationAccess();return result};
-document.addEventListener("click",function(e){
- const el=e.target.closest("button,[role=button],a");
- if(el){const mod=pageModules[S.page],signal=((el.textContent||"")+" "+(el.getAttribute("aria-label")||"")+" "+(el.getAttribute("title")||"")+" "+(el.getAttribute("onclick")||"")).toLowerCase();let action="";if(/\bapprove\b|approval_status/.test(signal))action="approve";else if(/\bexport\b|\bcsv\b|tally.*export/.test(signal))action="export";else if(/\bprint\b|\bpdf\b/.test(signal))action="print";if(mod&&action&&!canPerform(mod,action)){e.preventDefault();e.stopImmediatePropagation();if(typeof toast==="function")toast("Your "+action+" permission is not enabled for "+labelFor(mod)+".",true);return}}
- if(S.page==="settings"&&e.target.closest('[data-pref="access"]'))setTimeout(loadAarthaAccessControl,0);
-},true);
-window.loadAarthaAccessControl=loadAarthaAccessControl;
-window.setAarthaModuleEnabled=setAarthaModuleEnabled;
-window.setAllAarthaModules=setAllAarthaModules;
-window.setAccessRolePermission=setAccessRolePermission;
-window.selectAarthaAccessRole=selectAarthaAccessRole;
-window.saveAarthaAccessControl=saveAarthaAccessControl;
-window.createAarthaAccessUser=createAarthaAccessUser;
-window.selectAarthaAccessUser=selectAarthaAccessUser;
-window.clearAarthaAccessUser=clearAarthaAccessUser;
-window.setAccessUserOverride=setAccessUserOverride;
-window.saveAarthaAccessUser=saveAarthaAccessUser;
-window.AARTHA_ACCESS={canView,canPerform,applyNavigationAccess};
+ </div><div id="memberReview" hidden></div></form>`,
+      `${cancel}<button type="button" class="btn" id="memberBack" hidden>Back</button><button class="btn primary" type="submit" form="memberForm" id="memberNext">Review changes</button>`,
+    );
+    const form = $("#memberForm"),
+      fields = $("#memberFields"),
+      summary = $("#memberReview"),
+      back = $("#memberBack"),
+      next = $("#memberNext");
+    function exceptionsPanel() {
+      const role = form.elements.role.value;
+      if (role === "Admin") {
+        $("#exceptions").innerHTML =
+          '<p class="info-strip">Admins have full access to enabled modules. Individual exceptions do not apply.</p>';
+        return;
+      }
+      $("#exceptions").innerHTML =
+        `<p class="module-note">Use the saved role default or choose an exception. Disabled modules stay unavailable.</p>${modules
+          .map(
+            (m) =>
+              `<details class="access-exception"><summary>${m.label}<span class="pill"></span></summary>${actions
+                .map((a) => {
+                  const v = overrides[m.key]?.[a];
+                  const value = v === true ? "allow" : v === false ? "deny" : v;
+                  const inherit = base.roles[lower(role)]?.[m.key]?.[a];
+                  return `<label>${actionLabels[a]}<select data-key="${m.key}" data-right="${a}" aria-label="${m.label} ${a}"><option value="inherit">Use role · ${inherit ? "Allowed" : "Denied"}</option><option value="allow" ${value === "allow" ? "selected" : ""}>Allow</option><option value="deny" ${value === "deny" ? "selected" : ""}>Deny</option></select></label>`;
+                })
+                .join("")}</details>`,
+          )
+          .join("")}`;
+      function badges() {
+        $("#exceptions")
+          .querySelectorAll("details")
+          .forEach((el, i) => {
+            const m = modules[i],
+              n = Object.keys(overrides[m.key] || {}).length;
+            el.querySelector("span").textContent = !modEnabled(base, m.key)
+              ? "Module off"
+              : n
+                ? `${n} custom`
+                : "Role default";
+          });
+      }
+      badges();
+      $("#exceptions").onchange = ({ target }) => {
+        const { key, right } = target.dataset;
+        overrides[key] ??= {};
+        if (target.value === "inherit") delete overrides[key][right];
+        else overrides[key][right] = target.value;
+        if (!Object.keys(overrides[key]).length) delete overrides[key];
+        badges();
+      };
+    }
+    if (u) {
+      form.elements.role.onchange = exceptionsPanel;
+      exceptionsPanel();
+    }
+    back.onclick = () => {
+      summary.innerHTML = "";
+      summary.hidden = back.hidden = true;
+      fields.hidden = false;
+      next.textContent = "Review changes";
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const input = Object.fromEntries(new FormData(form));
+      const payload = {
+        display_name: input.display_name.trim(),
+        username: input.username.trim().toLowerCase(),
+        role: input.role,
+      };
+      if (!payload.display_name || payload.username.length < 3)
+        return toast(
+          "Enter a name and a username of at least 3 characters.",
+          true,
+        );
+      if (input.password) payload.password = input.password;
+      if (u)
+        Object.assign(payload, {
+          active: form.elements.active.checked,
+          permission_overrides: overrides,
+        });
+      if (!summary.hidden) {
+        payload.reason = input.reason.trim();
+        persist(
+          u ? `/api/users/${u.id}` : "/api/users",
+          u ? "PATCH" : "POST",
+          payload,
+        );
+        return;
+      }
+      const changes = [];
+      if (!u)
+        changes.push(
+          `Create ${payload.display_name} (@${payload.username}) as ${payload.role}`,
+        );
+      else {
+        for (const [key, label] of Object.entries({
+          display_name: "Name",
+          username: "Username",
+          role: "Role",
+        })) {
+          if (u[key] !== payload[key])
+            changes.push(`${label} · ${u[key]} → ${payload[key]}`);
+        }
+        if (!!u.active !== payload.active)
+          changes.push(
+            payload.active ? "Activate account" : "Deactivate account",
+          );
+        if (payload.password) changes.push("Replace password");
+        for (const m of modules)
+          for (const a of actions) {
+            const v = overrides[m.key]?.[a];
+            if (v !== u.permission_overrides?.[m.key]?.[a])
+              changes.push(
+                `${m.label} · ${actionLabels[a]} → ${v || "Use role"}`,
+              );
+          }
+      }
+      if (!changes.length) return toast("No member changes to save.");
+      fields.hidden = true;
+      summary.hidden = back.hidden = false;
+      next.textContent = u ? "Save member" : "Create member";
+      summary.innerHTML = `<h3>${esc(payload.display_name)}</h3>${reviewList(changes)}${field("Reason for change", "reason", "text", "", 'required pattern=".*\\S.*" maxlength="250" placeholder="Recorded in the activity log"')}`;
+      form.elements.reason.id = "memberReason";
+      summary.querySelector("label").htmlFor = "memberReason";
+      form.elements.reason.focus();
+    };
+  }
+  async function refreshLog() {
+    const current = session;
+    if (!current.base) return load(current);
+    try {
+      const r = await api("/api/access-control");
+      if (session === current && inAccess()) {
+        current.audit = r.audit;
+        renderPage();
+      }
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-access],[data-member]");
+    if (!b || !inAccess() || !session || session.saving) return;
+    if (b.hasAttribute("data-member")) {
+      const u = session.users.find(
+        (x) => Number(x.id) === Number(b.dataset.member),
+      );
+      if (u) memberDrawer(u);
+      return;
+    }
+    switch (b.dataset.access) {
+      case "add":
+        memberDrawer();
+        break;
+      case "refresh":
+        refreshLog();
+        break;
+      case "review":
+        review();
+        break;
+      case "discard":
+        session.draft = structuredClone(session.base);
+        renderPage();
+        break;
+    }
+  });
+
+  function applyNavigationAccess() {
+    const nav = $("#nav");
+    if (!nav || !S.boot) return;
+    nav.querySelectorAll(".nav-item").forEach((b) => {
+      const mod = pageModules[b.dataset.page];
+      b.hidden = !!mod && !canView(mod);
+    });
+    nav.querySelectorAll(".nav-label").forEach((label) => {
+      let next = label.nextElementSibling,
+        visible = false;
+      while (next && !next.classList.contains("nav-label")) {
+        if (next.classList.contains("nav-item") && !next.hidden) visible = true;
+        next = next.nextElementSibling;
+      }
+      label.hidden = !visible;
+    });
+  }
+  const originalRenderPage = window.renderPage;
+  if (originalRenderPage)
+    window.renderPage = function () {
+      const mod = pageModules[S.page];
+      if (mod && !canView(mod)) {
+        S.page = "dashboard";
+        if (typeof toast === "function")
+          toast(
+            "This module is disabled or not assigned to your account.",
+            true,
+          );
+      }
+      if (!inAccess()) session = null;
+      const result = originalRenderPage.apply(this, arguments);
+      if (inAccess()) pending();
+      applyNavigationAccess();
+      return result;
+    };
+  const originalLoadApp = window.loadApp;
+  if (originalLoadApp)
+    window.loadApp = async function () {
+      const result = await originalLoadApp.apply(this, arguments);
+      applyNavigationAccess();
+      return result;
+    };
+  document.addEventListener(
+    "click",
+    function (e) {
+      const el = e.target.closest("button,[role=button],a");
+      if (el) {
+        const mod = pageModules[S.page],
+          signal = (
+            (el.textContent || "") +
+            " " +
+            (el.getAttribute("aria-label") || "") +
+            " " +
+            (el.getAttribute("title") || "") +
+            " " +
+            (el.getAttribute("onclick") || "")
+          ).toLowerCase();
+        let action = "";
+        if (/\bapprove\b|approval_status/.test(signal)) action = "approve";
+        else if (/\bexport\b|\bcsv\b|tally.*export/.test(signal))
+          action = "export";
+        else if (/\bprint\b|\bpdf\b/.test(signal)) action = "print";
+        if (mod && action && !canPerform(mod, action)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof toast === "function")
+            toast(
+              "Your " +
+                action +
+                " permission is not enabled for " +
+                (modules.find((m) => m.key === mod)?.label || mod) +
+                ".",
+              true,
+            );
+          return;
+        }
+      }
+    },
+    true,
+  );
+  window.AARTHA_ACCESS = {
+    canView,
+    canPerform,
+    applyNavigationAccess,
+    page: accessPage,
+  };
 })();

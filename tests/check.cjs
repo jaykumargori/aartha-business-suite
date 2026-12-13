@@ -196,6 +196,7 @@ async function check(chrome, demo) {
   const created = await db.api("/api/users", "POST", {
     ...staff,
     display_name: "Test Staff",
+    reason: "New team member",
     role: "Staff",
   });
   await db.api("/api/logout", "POST");
@@ -238,7 +239,7 @@ async function check(chrome, demo) {
   await db.api("/api/logout", "POST");
   await db.api("/api/login", "POST", user);
   const accessAudit = await db.api("/api/access-control");
-  assert.ok(accessAudit.audit.some((x) => x.action === "USER_CREATED"));
+  assert.ok(accessAudit.audit.some((x) => x.action === "USER_CREATED" && x.reason === "New team member"));
   assert.ok(accessAudit.audit.some((x) => x.action === "USER_UPDATED"));
   if (demo) {
     fs.mkdirSync("dist", { recursive: true });
