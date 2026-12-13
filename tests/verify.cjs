@@ -36,7 +36,11 @@ function desktop(file) {
     main,
     "platforms/desktop/preload.js",
   ]) {
-    assert.deepEqual(asar.extractFile(file, name), fs.readFileSync(name), name);
+    assert.deepEqual(
+      asar.extractFile(file, path.normalize(name)),
+      fs.readFileSync(name),
+      name,
+    );
   }
 }
 for (const target of process.argv.length > 2
