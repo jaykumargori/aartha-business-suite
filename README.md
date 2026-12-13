@@ -27,3 +27,17 @@ Use Node.js 22.12+ and npm. Run commands from this directory. Run `npm ci` first
 Choose a dedicated local directory and create an owner on first launch. Keep a verified backup before upgrades. Use a copy of the workspace during testing. Each client has its own recovery cache. Avoid simultaneous edits to a shared folder. This edition does not synchronize users across devices.
 
 Production builds retain login, trial and license checks. Never commit customer files, backups, license issuance keys or signing credentials. Generated packages stay in dist. The Windows installer is unsigned and the Mac build is not notarized. Before distribution, test the installed application on each target including licensing, invoices, printing, exports, WhatsApp sharing, multi-company switching and recovery. Complete release signing separately.
+
+## Download a main build
+
+[Latest private release](https://github.com/jaykumargori/aartha-business-suite/releases/latest) · [Build history](https://github.com/jaykumargori/aartha-business-suite/actions/workflows/check.yml)
+
+Sign in with repository read access. Under **Assets**, select the Apple Silicon DMG, Windows x64 setup EXE or Chrome extension ZIP. Extract the extension ZIP and use **Load unpacked** in Chrome developer mode. GitHub’s source archives are separate from the extension. These are internal builds. The Mac app is ad hoc signed and the Windows installer is unsigned.
+
+Each pull request runs the application, browser layout and Chrome packaging checks. A push to main, including a merge, runs the application and browser checks before packaging all three targets in parallel. Only a fully verified set goes to Releases. Each release identifies its source commit with a `main-<full SHA>` tag and includes SHA-256 checksums. The application version stays as defined in the source. This workflow does not submit to the Chrome Web Store or install software on customer devices.
+
+If a check or build fails, the previous release stays available. Fix the failure or rerun the failed job in Actions. Temporary packages expire after one day and are cleared after publication. After expiry rerun all jobs. If an interrupted upload leaves an unpublished draft for the same tag, inspect and remove that incomplete draft before retrying.
+
+### Actions usage
+
+Only main uses the standard macOS and Windows runners. Superseded PR runs are cancelled. Runner time, short-lived artifacts and caches count against the repository owner’s shared allowance. For a hard zero-overage limit, check [GitHub billing budgets](https://github.com/settings/billing/budgets) and enforce a zero paid Actions budget with **Stop usage when budget limit is reached**. Builds may pause when the allowance is exhausted.
