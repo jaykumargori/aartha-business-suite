@@ -35,6 +35,8 @@ function desktop(file) {
     ...files.map((f) => "src/" + f),
     main,
     "platforms/desktop/preload.js",
+    "platforms/desktop/updates.js",
+    "platforms/desktop/update-public.pub",
   ]) {
     assert.deepEqual(
       asar.extractFile(file, path.normalize(name)),

@@ -32,7 +32,7 @@ async function checkCards() {
     window.loadApp = async () => {};
     setPage("settings");
     const keys = $$(".pref-card").map((b) => b.dataset.pref);
-    check(keys.length === 10 && keys.includes("access"), "owner cards");
+    check(keys.length === 11 && keys.includes("access"), "owner cards");
     for (const key of keys) {
       const button = document.querySelector('[data-pref="' + key + '"]');
       check(button.scrollWidth <= button.clientWidth + 1, key + " overflow");
@@ -86,7 +86,7 @@ async function checkCards() {
     S.boot.user.role = "Staff";
     setPage("settings");
     check(
-      $$(".pref-card").length === 7 &&
+      $$(".pref-card").length === 8 &&
         !$(
           '[data-pref="reset"],[data-pref="corrections"],[data-pref="access"]',
         ),

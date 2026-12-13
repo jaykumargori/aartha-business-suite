@@ -3,12 +3,17 @@ const fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path"),
   { execFileSync } = require("node:child_process");
-module.exports = function runUI(name, test) {
+module.exports = function runUI(name, test, setup) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aartha-ui-"));
 
   try {
     const temp = path.join(dir, "ui");
     fs.cpSync("src", temp, { recursive: true });
+    if (setup)
+      fs.appendFileSync(
+        path.join(temp, "release.js"),
+        "\n(" + setup.toString() + ")();",
+      );
     const replace = (file, a, b) => {
       const f = path.join(temp, file);
       fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(a, b));

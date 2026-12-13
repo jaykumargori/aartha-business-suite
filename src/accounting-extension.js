@@ -149,6 +149,13 @@ const settingsGroups = [
         "restore",
       ],
       [
+        "updates",
+        "Software updates",
+        "Check versions, changelog and installation history",
+        4,
+        "release upgrade",
+      ],
+      [
         "access",
         "Users & Permissions",
         "Manage team members, modules, roles and activity",
@@ -227,6 +234,7 @@ function isSettingsAdmin() {
 }
 window.settingsPage = function () {
   const key = S.settingsSection;
+  if (key === "updates") return window.AARTHA_UPDATES.page();
   if (key === "access" || key === "users") return window.AARTHA_ACCESS.page();
   if (key) {
     const panel = settingsDetail(key);

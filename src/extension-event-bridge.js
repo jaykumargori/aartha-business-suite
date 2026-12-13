@@ -141,5 +141,5 @@
   document.addEventListener('input', event => dispatch('input', event), false);
   document.addEventListener('change', event => dispatch('change', event), false);
   document.addEventListener('submit', event => dispatch('submit', event), false);
-  window.AARTHA_EXTENSION_BUILD = '1.0.0';
+  window.AARTHA_EXTENSION_BUILD = window.AARTHA_RELEASE.version;
 })();

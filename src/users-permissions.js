@@ -662,6 +662,7 @@
     true,
   );
   window.AARTHA_ACCESS = {
+    isAdmin,
     canView,
     canPerform,
     applyNavigationAccess,

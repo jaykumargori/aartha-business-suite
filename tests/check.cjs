@@ -150,6 +150,13 @@ async function check(chrome, demo) {
     user.company_name,
   );
   await require("../demo/seed.cjs")(db);
+  if (!chrome) {
+    const {snapshot,digest} = require("../platforms/desktop/updates");
+    await snapshot(dir,path.join(dir,"test-recovery"),{
+      name:"AARTHA_DATA.json",hash:digest(JSON.stringify(db.getState()))
+    });
+    fs.rmSync(path.join(dir,"test-recovery"),{recursive:true});
+  }
   const file = await db.createBackupFile();
   const backup = fs.readFileSync(path.join(dir, file.split(" ")[0]));
   await db.api("/api/logout", "POST");

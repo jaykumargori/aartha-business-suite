@@ -11,7 +11,11 @@ const fs = require("node:fs/promises"),
   { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const home = pathToFileURL(path.join(__dirname, "../../src/index.html")).href;
-let win, folder;
+let releaseSession,
+  win,
+  folder,
+  updateLocked = false,
+  writes = 0;
 function external(url) {
   const u = new URL(url);
   if (
@@ -32,6 +36,12 @@ function guarded(name, fn) {
 }
 app.on("web-contents-created", (_, wc) => {
   wc.on("will-navigate", (event, url) => {
+    if (
+      releaseSession &&
+      wc.session === releaseSession &&
+      new URL(url).origin === "https://github.com"
+    )
+      return;
     event.preventDefault();
     external(url);
   });
@@ -56,7 +66,47 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
     const config = path.join(app.getPath("userData"), "workspace-path.json");
+    if (app.isPackaged) {
+      releaseSession = require("electron").session.fromPartition(
+        "persist:aartha-releases",
+      );
+      const ok = await require("./updates")
+        .setup({
+          app,
+          session: require("electron").session,
+          dialog,
+          shell,
+          BrowserWindow,
+          guarded,
+          windowFor: () => win,
+          workspace: () => folder?.dir,
+          lock(value) {
+            if (value && writes)
+              throw Error("A save is in progress. Try again.");
+            updateLocked = value;
+          },
+        })
+        .catch((e) => {
+          dialog.showErrorBox("Cannot verify update", e.message);
+          app.quit();
+          return false;
+        });
+      if (!ok) return;
+    } else {
+      for (const action of [
+        "check",
+        "choose",
+        "login",
+        "logout",
+        "backups",
+        "install",
+      ])
+        guarded("updates:" + action, () => {
+          throw Error("Updates are available in packaged desktop builds only.");
+        });
+    }
     guarded("folder", async (pick) => {
+      if (updateLocked) throw Error("Update in progress.");
       let dir;
       if (pick) {
         const result = await dialog.showOpenDialog(win, {
@@ -93,15 +143,22 @@ else
         )
       )
         throw Error("Invalid workspace file");
-      const target = path.join(folder.dir, name);
-      const stat = await fs.lstat(target).catch((e) => {
-        if (e.code !== "ENOENT") throw e;
-      });
-      if (stat && !stat.isFile()) throw Error("Expected a regular file");
-      if (data === undefined) return stat ? fs.readFile(target, "utf8") : null;
-      const tmp = target + "." + randomUUID() + ".tmp";
-      await fs.writeFile(tmp, data, { flag: "wx", mode: 0o600 });
-      await fs.rename(tmp, target);
+      if (updateLocked) throw Error("Update in progress.");
+      writes++;
+      try {
+        const target = path.join(folder.dir, name);
+        const stat = await fs.lstat(target).catch((e) => {
+          if (e.code !== "ENOENT") throw e;
+        });
+        if (stat && !stat.isFile()) throw Error("Expected a regular file");
+        if (data === undefined)
+          return stat ? fs.readFile(target, "utf8") : null;
+        const tmp = target + "." + randomUUID() + ".tmp";
+        await fs.writeFile(tmp, data, { flag: "wx", mode: 0o600 });
+        await fs.rename(tmp, target);
+      } finally {
+        writes--;
+      }
     });
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([

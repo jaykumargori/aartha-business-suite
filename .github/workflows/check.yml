@@ -23,18 +23,22 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/release.cjs
       - run: npm ci
       - run: npm test
+      - run: node --test tests/updates.test.cjs
       - name: Check desktop and mobile layouts
         run: |
           node tests/registers.cjs
           node tests/drawers.cjs
           node tests/settings-cards.cjs
           node tests/access.cjs
+          node tests/updates.cjs
       - name: Validate extension on pull requests
         if: github.event_name == 'pull_request'
         run: npm run build:extension && npm run verify -- chrome
@@ -66,10 +70,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/release.cjs
       - run: npm ci
       - run: npm run build:${{ matrix.build }}
       - run: npm run verify -- ${{ matrix.target }}
@@ -89,11 +95,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: bundle-*
           merge-multiple: true
           path: packages
+      - name: Sign checksums and release notes
+        id: manifest
+        env:
+          UPDATE_KEY: ${{ secrets.AARTHA_UPDATE_SIGNING_KEY }}
+        run: |
+          mv packages/*-arm64.dmg packages/AARTHA-macOS-arm64.dmg
+          mv packages/*.exe packages/AARTHA-Windows-x64.exe
+          mv packages/*-chrome.zip packages/AARTHA-Chrome.zip
+          version=$(node scripts/release.cjs sign)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Publish one complete private release
         working-directory: packages
         env:
@@ -108,9 +128,6 @@ jobs:
             files=(*."$ext")
             [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || exit 1
           done
-          mv -- *.dmg AARTHA-macOS-arm64.dmg
-          mv -- *.exe AARTHA-Windows-x64.exe
-          mv -- *.zip AARTHA-Chrome.zip
           unzip -tq AARTHA-Chrome.zip
           sha256sum AARTHA-* > SHA256SUMS.txt
 
@@ -121,9 +138,9 @@ jobs:
               latest=true
             fi
             gh release create "$tag" --target "$GITHUB_SHA" --latest="$latest" \
-              --title "AARTHA · main · ${GITHUB_SHA:0:7}" \
-              --notes "Internal review build from $GITHUB_SHA. Apple Silicon DMG (ad hoc, not notarised), Windows x64 installer (unsigned), and Chrome extension (extract and load unpacked). Verify downloads against SHA256SUMS.txt." \
-              AARTHA-* SHA256SUMS.txt
+              --title "AARTHA v${{ steps.manifest.outputs.version }}" \
+              --notes-file ../notes.md \
+              AARTHA-* SHA256SUMS.txt update.json
           fi
           echo "[Download this build](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
 

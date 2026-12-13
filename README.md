@@ -34,10 +34,26 @@ Production builds retain login, trial and license checks. Never commit customer 
 
 Sign in with repository read access. Under **Assets**, select the Apple Silicon DMG, Windows x64 setup EXE or Chrome extension ZIP. Extract the extension ZIP and use **Load unpacked** in Chrome developer mode. GitHub’s source archives are separate from the extension. These are internal builds. The Mac app is ad hoc signed and the Windows installer is unsigned.
 
-Each pull request runs the application, browser layout and Chrome packaging checks. A push to main, including a merge, runs the application and browser checks before packaging all three targets in parallel. Only a fully verified set goes to Releases. Each release identifies its source commit with a `main-<full SHA>` tag and includes SHA-256 checksums. The application version stays as defined in the source. This workflow does not submit to the Chrome Web Store or install software on customer devices.
+Each pull request runs the application, browser layout and Chrome packaging checks. A push to main, including a merge, runs the application and browser checks before packaging all three targets in parallel. Only a fully verified set goes to Releases. Each release identifies its source commit with a `main-<full SHA>` tag and includes SHA-256 checksums. CI derives the packaged version and notes from main history. This workflow does not submit to the Chrome Web Store or install software on customer devices.
 
 If a check or build fails, the previous release stays available. Fix the failure or rerun the failed job in Actions. Temporary packages expire after one day and are cleared after publication. After expiry rerun all jobs. If an interrupted upload leaves an unpublished draft for the same tag, inspect and remove that incomplete draft before retrying.
 
 ### Actions usage
 
 Only main uses the standard macOS and Windows runners. Superseded PR runs are cancelled. Runner time, short-lived artifacts and caches count against the repository owner’s shared allowance. For a hard zero-overage limit, check [GitHub billing budgets](https://github.com/settings/billing/budgets) and enforce a zero paid Actions budget with **Stop usage when budget limit is reached**. Builds may pause when the allowance is exhausted.
+
+## Software updates
+
+The first upgrade from 1.3.0 is manual. Save work, close all copies and make an independent backup of the entire workspace before upgrading. Keep company folders outside the installation directory. Install over the existing app without uninstalling it. Test with a copy of a representative workspace before rollout.
+
+In a packaged desktop app open **Settings → Software updates**. An administrator can sign into GitHub under Preferences with repository read access. Automatic startup checks can be turned off. To update without GitHub access, distribute the release's update.json and matching unrenamed installer together. Under Preferences select **Choose update file**, select update.json, review the version and changelog and confirm. Finish Windows setup or replace AARTHA in Applications from the Mac disk image. Reopen and check the installed version and company balances. Installation history records first opens observed on this device.
+
+AARTHA verifies the signed manifest, platform, version, size and SHA-256 before handing off an installer. It checks the active company against disk and copies the company JSON files, registry and licence in the connected workspace to the app user data directory under Updates/before-*. These copies contain sensitive plaintext. Protect the OS account and restrict access. Keep independent backups of other folders, attachments and unsaved work. Avoid concurrent edits from other apps or devices. The next startup verifies the originals and recovery files. On a mismatch, preserve both directories and pending.json, and have support compare the files before restoring anything. There is no automatic overwrite or rollback.
+
+For unpacked Chrome, back up first, replace the extension files at the original path and reload the same extension in chrome://extensions. Keep the existing profile and extension ID. Do not uninstall.
+
+### Release maintenance
+
+After baseline ab12de3, the first main change is 1.4.0. Use one merge or squash per release and a customer-facing PR title. A feat: title increments minor, a breaking title such as feat!: increments major, and other titles increment patch. A fix: title is labelled Fixed. Each first-parent commit advances the version even if CI fails. The bundled log lists up to 30 entries from source history and may include changes without a separately published installer. CI stamps temporary checkouts using node scripts/release.cjs before npm ci. Local unstamped builds retain the source version. Do not rewrite main history.
+
+The signing step uses the repository Actions secret AARTHA_UPDATE_SIGNING_KEY (base64 PKCS#8 Ed25519). Only the matching public key ships. Protect workflow changes and main access. The secret cannot be read back from GitHub. For rotation, ship the next public key in a transition build authenticated with the old key before changing signing keys. Losing the old key requires a trusted manual upgrade. Manifest signing is separate from platform signing. Before rollout verify real downloads and upgrades on both operating systems with test data, including a cancelled installer and a restart.
