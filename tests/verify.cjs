@@ -23,6 +23,34 @@ const targets = {
   mac() {
     desktop("dist/mac-arm64/AARTHA.app/Contents/Resources/app.asar");
   },
+  "mac-intel"() {
+    const { execFileSync } = require("node:child_process");
+    const run = (cmd, ...args) =>
+      execFileSync(cmd, args, { encoding: "utf8" }).trim();
+    const root = "dist/mac/AARTHA.app/Contents";
+    desktop(root + "/Resources/app.asar");
+    const minimum = run(
+      "plutil",
+      "-extract",
+      "LSMinimumSystemVersion",
+      "raw",
+      root + "/Info.plist",
+    );
+    assert.match(minimum, /^12\.0(\.0)?$/, "Intel app must support Monterey");
+    for (const file of [
+      "MacOS/AARTHA",
+      "Frameworks/Electron Framework.framework/Versions/A/Electron Framework",
+    ]) {
+      const binary = root + "/" + file;
+      assert.equal(run("lipo", "-archs", binary), "x86_64");
+      assert.match(
+        run("otool", "-l", binary),
+        /minos\s+12\.0(?:\.0)?\s/,
+        "Intel binary must support Monterey",
+      );
+    }
+    console.log("Verified Intel x86_64 and macOS", minimum);
+  },
   windows() {
     desktop("dist/win-unpacked/resources/app.asar");
   },

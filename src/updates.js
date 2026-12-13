@@ -108,7 +108,9 @@
         : "";
     const platform = offer
       ? (offer.platform.endsWith(".dmg")
-          ? "macOS · Apple Silicon"
+          ? offer.platform.endsWith("-x64.dmg")
+            ? "macOS · Intel"
+            : "macOS · Apple Silicon"
           : "Windows · x64") +
         " · " +
         (offer.size / 1048576).toFixed(1) +

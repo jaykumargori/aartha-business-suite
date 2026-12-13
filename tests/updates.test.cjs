@@ -20,7 +20,11 @@ const asset = { size: installer.length, sha256: digest(installer) };
 const manifest = {
   version: "1.4.1",
   releases: [{ version: "1.4.1", sha: "a".repeat(40) }],
-  assets: { "AARTHA-Windows-x64.exe": asset, "AARTHA-macOS-arm64.dmg": asset },
+  assets: {
+    "AARTHA-Windows-x64.exe": asset,
+    "AARTHA-macOS-x64.dmg": asset,
+    "AARTHA-macOS-arm64.dmg": asset,
+  },
 };
 const payload = JSON.stringify(manifest),
   signature = crypto
@@ -111,9 +115,16 @@ test("fail closed on unsaved work, missing companies and modified copies", async
   await assert.rejects(snapshot(dir, path.join(root, "missing"), active));
   await assert.rejects(snapshot(dir, path.join(root, "another"), active));
 });
-for (const platformName of ["win32", "darwin"])
+for (const [platformName, architecture] of [
+  ["win32", "x64"],
+  ["darwin", "arm64"],
+  ["darwin", "x64"],
+])
   test(
-    platformName + " cancel, hand off verified files and guard next startup",
+    platformName +
+      " " +
+      architecture +
+      " cancel, hand off verified files and guard next startup",
     async (t) => {
       const { dir, root, active } = await fixture(t);
       let confirm = 0,
@@ -123,7 +134,7 @@ for (const platformName of ["win32", "darwin"])
       const ipc = {};
       const opts = {
         platformName,
-        architecture: platformName === "win32" ? "x64" : "arm64",
+        architecture,
         publicKey,
         app: { getPath: () => root, getVersion: () => "1.4.0", quit() {} },
         session: {
@@ -161,6 +172,12 @@ for (const platformName of ["win32", "darwin"])
       assert.equal(await setup(opts), true);
       const offer = await ipc["updates:check"]();
       assert.equal(offer.version, manifest.version);
+      assert.equal(
+        offer.platform,
+        platformName === "win32"
+          ? "AARTHA-Windows-x64.exe"
+          : `AARTHA-macOS-${architecture}.dmg`,
+      );
       assert.equal(await ipc["updates:install"](offer.version, active), false);
       assert.equal(opened, 0);
       confirm = 1;
