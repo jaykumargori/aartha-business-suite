@@ -20,6 +20,10 @@ const Registers = (() => {
   ) {
     return { title, filter, headers, rows, empty, actions };
   }
+  // A tab may host a custom control panel alongside standard data registers.
+  function panel(title, count, mount) {
+    return { title, count, mount };
+  }
   function page(before, lists, after = "") {
     return { before, lists, after };
   }
@@ -126,17 +130,31 @@ const Registers = (() => {
         query: "",
         filter: "",
       });
+      const titles = lists
+        .map(
+          (item, k) =>
+            `<button type="button" data-tab="${k}" aria-pressed="${i === k}">${esc(item.title)} <span>${item.count ?? item.rows.length}</span></button>`,
+        )
+        .join("");
+      host.innerHTML = `<div class="reg-tabs" role="group" aria-label="Registers">${lists.length > 1 ? titles : `<h3>${esc(title)} <span>${list.count ?? list.rows.length}</span></h3>`}</div>
+<div class="reg-content"></div>`;
+      find(".reg-tabs").onclick = (event) => {
+        const tab = event.target.closest("[data-tab]");
+        if (!tab) return;
+        open(Number(tab.dataset.tab));
+        find("[aria-pressed=true]").focus({ preventScroll: true });
+      };
+      host.onclick = host.onkeydown = null;
+      const content = find(".reg-content");
+      if (list.mount) {
+        list.mount(content, s);
+        return;
+      }
       const data = index(list);
       const options = [...new Set(data.map((r) => r.facet))].sort(
         collator.compare,
       );
       if (!options.includes(s.filter)) s.filter = "";
-      const titles = lists
-        .map(
-          (item, k) =>
-            `<button type="button" data-tab="${k}" aria-pressed="${i === k}">${esc(item.title)} <span>${item.rows.length}</span></button>`,
-        )
-        .join("");
       const fields = headers
         .map((h, j) =>
           action(h)
@@ -144,7 +162,7 @@ const Registers = (() => {
             : `<label><input type="checkbox" data-field="${j}" ${j === 0 ? "disabled" : ""} ${s.hidden.has(j) ? "" : "checked"}> ${esc(h)}</label>`,
         )
         .join("");
-      host.innerHTML = `<div class="reg-tabs" role="group" aria-label="Registers">${lists.length > 1 ? titles : `<h3>${esc(title)} <span>${data.length}</span></h3>`}</div>
+      content.innerHTML = `
     <div class="reg-tools">
     <input type="search" aria-label="Search ${esc(title)}" placeholder="Search all columns" value="${esc(s.query)}">
     <select aria-label="Filter by ${esc(list.filter)}"><option value="">All · ${esc(list.filter)}</option>${options.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>
@@ -297,11 +315,8 @@ const Registers = (() => {
         if (!menu.contains(e.target)) menu.open = false;
         const button = e.target.closest("button");
         if (button) {
-          const { tab, sort, page } = button.dataset;
-          if (tab !== undefined) {
-            open(+tab);
-            find("[aria-pressed=true]").focus();
-          } else if (sort !== undefined) {
+          const { sort, page } = button.dataset;
+          if (sort !== undefined) {
             s.dir = s.sort === +sort ? -s.dir : 1;
             s.sort = +sort;
             refresh();
@@ -325,5 +340,5 @@ const Registers = (() => {
     }
     open(state.active);
   }
-  return { page, list, render };
+  return { page, list, panel, render };
 })();

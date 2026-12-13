@@ -1,0 +1,216 @@
+.pref-detail.access-page {
+  max-width: none;
+}
+.access-page .member-id small {
+  font-size: 11px;
+  margin-top: 4px;
+  font-weight: 400;
+  color: #70839b;
+}
+.access-page .member-id strong {
+  font-size: 13px;
+}
+.access-page meter {
+  width: 68px;
+  height: 11px;
+  margin-right: 9px;
+  vertical-align: middle;
+}
+.access-page meter::-webkit-meter-bar {
+  background: #e7eff9;
+  border: none;
+}
+.access-page meter::-webkit-meter-optimum-value {
+  background: #4185d7;
+  border-radius: 6px;
+}
+.access-page .data-table .access-reason {
+  white-space: normal;
+  min-width: 165px;
+  max-width: 420px;
+  overflow-wrap: anywhere;
+}
+.access-page .pill {
+  font-size: 11px;
+}
+.access-note {
+  margin: 0;
+  padding: 13px 17px;
+  font-size: 12px;
+  color: #4d6481;
+  background: #f6faff;
+  line-height: 1.5;
+}
+.access-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  padding: 16px;
+  gap: 12px;
+}
+.access-tiles label {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  padding: 16px;
+  gap: 9px;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.access-tiles label:hover {
+  background: #f8fbff;
+  border-color: #a6c5e7;
+}
+.access-tiles small {
+  font-size: 11px;
+  display: block;
+  color: #667b94;
+  margin-top: 6px;
+  line-height: 1.45;
+}
+.access-tiles span + span {
+  margin-left: auto;
+  color: #60718c;
+  font-size: 11px;
+  font-weight: 600;
+}
+.access-tiles input {
+  appearance: none;
+  background: #8496ad;
+  border-radius: 12px;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  cursor: pointer;
+  margin: 0;
+}
+.access-tiles input:checked {
+  background: #2675c9;
+}
+.access-tiles input:before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin: 3px;
+  background: white;
+}
+.access-tiles input:checked:before {
+  transform: translateX(14px);
+}
+.access-page .role-matrix :is(td, th):not(:first-child) {
+  text-align: center;
+}
+.access-page .role-matrix tr {
+  cursor: default;
+}
+.access-page .role-matrix td:first-child {
+  font-weight: 600;
+  min-width: 145px;
+}
+.access-page .role-matrix input,
+.access-active input {
+  accent-color: #2675c9;
+  cursor: pointer;
+  width: 17px;
+  height: 17px;
+}
+.access-pending:not([hidden]) {
+  position: sticky;
+  bottom: 12px;
+  background: #122f51;
+  color: white;
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  z-index: 5;
+  box-shadow: 0 6px 16px #0d2a4b22;
+}
+.access-pending strong {
+  margin-right: auto;
+}
+.access-active {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.access-exception {
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.access-exception summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 13px 0;
+  font-weight: 650;
+}
+.access-exception summary span {
+  float: right;
+}
+.access-exception label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.access-exception select {
+  font-size: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+}
+.access-changes {
+  padding-left: 17px;
+  line-height: 1.6;
+  margin: 15px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#memberBack[hidden] {
+  display: none;
+}
+@media (max-width: 650px) {
+  .access-tiles {
+    padding: 10px;
+  }
+  .access-tiles label {
+    padding: 12px;
+  }
+  .access-pending strong {
+    width: 100%;
+  }
+  .access-page .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.access-page .member-id {
+  position: relative;
+  padding-left: 46px;
+  min-height: 36px;
+  display: flex;
+  justify-content: center;
+  flex-direction: column;
+}
+.access-page .member-id::before {
+  content: attr(data-initials);
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 35px;
+  height: 35px;
+  color: #2466af;
+  background: #eaf3ff;
+  font-weight: 700;
+}
