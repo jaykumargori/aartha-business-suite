@@ -4,8 +4,8 @@ require("./browser-ui.cjs")("registers", async function () {
       if (!ok) throw Error(S.page + " " + msg);
     };
     const counts = {
-      sales: 1,
-      purchases: 1,
+      sales: 3,
+      purchases: 3,
       quotations: 1,
       inventory: 5,
       service: 3,
@@ -76,6 +76,114 @@ require("./browser-ui.cjs")("registers", async function () {
         );
       }
     }
+    for (const p of ["sales", "purchases"]) {
+      data[p] = ["GST", "Non-GST", "Non-GST"].map((bill_type, i) => ({
+        id: i + 1,
+        bill_type,
+        invoice_no: "SI-0008" + i,
+        bill_no: "PB-0008" + i,
+        total: i + 1,
+        status: i === 2 ? "Cancelled" : "Open",
+        balance: i === 0 ? 1 : 0,
+      }));
+      show(p);
+      for (const [index, rows, total] of [
+        [0, 3, 3],
+        [1, 1, 1],
+        [2, 2, 2],
+      ]) {
+        click('[data-tab="' + index + '"]');
+        check($$(".registers tbody tr").length === rows, "tax register");
+        check(
+          $$(".bill-summary b")[1].textContent.includes(total + ".00"),
+          "net totals",
+        );
+        check(
+          newBillIsNonGST(p === "sales" ? "sale" : "purchase") ===
+            (index === 2),
+          "tax default",
+        );
+      }
+      click('[data-tab="0"]');
+      const wrap = $(".registers .table-wrap");
+      const row = $(".registers tbody tr:last-child");
+      const id = row.cells[0];
+      const trigger = row.querySelector(".reg-trigger");
+      check(id.offsetHeight <= 56 && id.offsetWidth >= 100, "compact bill ID");
+      check(
+        !$(".registers tbody tr:first-child .reg-trigger"),
+        "direct history",
+      );
+      check(
+        trigger.getBoundingClientRect().right <=
+          wrap.getBoundingClientRect().right,
+        "sticky actions",
+      );
+      trigger.click();
+      const popup = row.querySelector(".reg-popup:popover-open");
+      check(
+        popup?.textContent.includes(p === "sales" ? "Receive" : "Pay"),
+        "payment shortcut",
+      );
+      const bounds = popup.getBoundingClientRect();
+      check(
+        bounds.left > 0 &&
+          bounds.bottom <= innerHeight &&
+          Math.abs(bounds.right - trigger.getBoundingClientRect().right) < 2,
+        "anchored menu",
+      );
+      popup.hidePopover();
+      click('[data-tab="2"]');
+      openTransaction(p === "sales" ? "sale" : "purchase");
+      check($("#billType").value === "Non-GST", "new bill uses selected tab");
+      closeModal();
+      data[p] = [];
+    }
+    S.boot.user.permissions.actions.service.edit = true;
+    data.service_jobs = [
+      { id: 1, status: "Received" },
+      { id: 2, status: "Ready" },
+      { id: 3, status: "Delivered" },
+    ];
+    show("service");
+    check(
+      $$(".registers tbody .btn.primary")
+        .map((b) => b.textContent)
+        .join(",") === "Mark delivered,Mark done",
+      "job actions",
+    );
+    await Promise.resolve();
+    $$(".registers tbody .btn.primary")[1].click();
+    check(
+      $("#confirmJobStatus")?.textContent === "Mark done",
+      "job confirmation",
+    );
+    closeModal();
+    data.service_jobs = [];
+    S.boot.user.permissions.actions.tasks.edit = true;
+    data.tasks = [
+      { id: 1, title: "Due now", due_date: today() },
+      { id: 2, title: "Late work", due_date: "2000-01-01" },
+      { id: 3, title: "Closed", status: "Done" },
+    ];
+    show("dashboard");
+    check(
+      $$(".daily-row").length === 2 &&
+        $(".daily-row").textContent.includes("Late work"),
+      "daily order",
+    );
+    check(
+      $(".daily-work").scrollWidth <= $(".daily-work").clientWidth + 1,
+      "daily width",
+    );
+    rights.tasks = false;
+    show("dashboard");
+    check(
+      !$(".daily-work") && !$(".quick-grid").textContent.includes("Add Task"),
+      "disabled tasks",
+    );
+    rights.tasks = true;
+    data.tasks = [];
     data.products = Array.from({ length: 312 }, (_, i) => ({
       id: i,
       name: "Part " + i,

@@ -132,8 +132,8 @@
   font-variant-numeric: tabular-nums;
 }
 .registers .data-table :is(th, td) {
-  padding: 9px 14px;
-  height: 45px;
+  padding: 7px 10px;
+  height: 50px;
 }
 .registers .data-table th {
   position: sticky;
@@ -163,13 +163,69 @@
 .registers .data-table .reg-number {
   text-align: right;
 }
-.registers .data-table :is(th, td):first-child:not(.reg-empty) {
+.registers .data-table :is(th, td):first-child:where(:not(.reg-empty)) {
   position: sticky;
   left: 0;
   box-shadow: 1px 0 #eaf0f7;
+  min-width: 108px;
   max-width: min(300px, 40vw);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.registers .data-table :is(th, td).reg-id:first-child,
+.registers .data-table th:first-child:not(.reg-empty) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.registers .data-table td.reg-party {
+  min-width: 120px;
+  max-width: 220px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.registers .data-table .reg-commands {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  text-align: center;
+  box-shadow: -1px 0 #e2e9f2;
+}
+.registers .data-table th.reg-commands {
+  z-index: 3;
+}
+.registers .reg-trigger {
+  color: #185da9;
+  min-height: 30px;
+}
+.reg-popup {
+  position: fixed;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  margin: 4px 0;
+  padding: 5px;
+  min-width: 165px;
+  border: 1px solid #dae4f0;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 8px 26px #142f5429;
+}
+.reg-popup .btn.sm {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+}
+.reg-popup .btn.sm.danger {
+  color: #af3039;
+}
+.reg-popup .btn.sm:is(:hover, :focus-visible) {
+  background: #eff6ff;
 }
 .registers td:first-child {
   z-index: 1;
@@ -275,6 +331,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@media (max-width: 1360px) {
+  .registers .data-table:has(th.reg-id) :is(th, td) {
+    padding-inline: 6px;
+  }
+}
 @media (max-width: 740px) {
   .reg-tabs,
   .reg-tools,
@@ -311,4 +372,37 @@
   .registers .data-table :is(th, td) {
     padding-inline: 9px;
   }
+}
+
+.bill-summary {
+  padding: 14px 18px;
+  background: #f6f9fd;
+  border-bottom: 1px solid #e2e9f2;
+  flex-wrap: wrap;
+}
+.daily-work {
+  margin-bottom: 16px;
+  border-top: 3px solid #2575cc;
+}
+.daily-work .panel-head { flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.daily-row {
+  display:grid;
+  grid-template-columns: 8px minmax(0,1fr) auto auto;
+  gap: 14px;
+  align-items:center;
+  padding: 10px 0;
+  border-top:1px solid #e6ecf4;
+  overflow-wrap:anywhere;
+}
+.daily-row small { display:block; color:#536780; margin-top:4px; }
+.daily-date { color:#47607e; font-weight:600; font-size:12px; }
+.daily-dot { width:8px; height:8px; background:#9baabd; border-radius:50%; }
+.daily-dot.late { background:#ce4141; }
+.daily-dot.late ~ .daily-date {color:#b82e38;}
+.daily-dot.due { background:#2575cc; }
+.daily-work summary { cursor:pointer; color:#165da9; padding-top:8px; }
+@media(max-width:640px){
+  .daily-row {grid-template-columns:8px minmax(0,1fr) auto; gap:6px 9px;}
+  .daily-date {grid-column:2;}
+  .daily-row button {grid-column:3; grid-row:1 / 3;}
 }

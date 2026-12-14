@@ -133,6 +133,44 @@ else
       folder = { dir, id: randomUUID() };
       return { id: folder.id, name: path.basename(dir) };
     });
+    guarded("removeVerifiedCompany", async (id, file, backup) => {
+      if (
+        !folder ||
+        id !== folder.id ||
+        writes ||
+        updateLocked ||
+        typeof file !== "string" ||
+        typeof backup !== "string" ||
+        !/^AARTHA_(DATA|COMPANY_[a-zA-Z0-9_-]+)\.json$/.test(file) ||
+        !/^AARTHA_Backup_[0-9TZ-]+\.aartha$/.test(backup)
+      )
+        throw Error("Invalid company deletion request");
+      const dir = folder.dir;
+      const read = async (name) => {
+        const full = path.join(dir, name);
+        if (!(await fs.lstat(full)).isFile())
+          throw Error("Expected a regular file");
+        return fs.readFile(full);
+      };
+      writes++;
+      try {
+        const registry = JSON.parse(await read("AARTHA_COMPANIES.json"));
+        if (
+          registry.schema !== "aartha-company-registry" ||
+          !registry.companies.some(
+            (c) => c.id === registry.active_company_id,
+          ) ||
+          registry.companies.some(
+            (c) => c.data_file.toLowerCase() === file.toLowerCase(),
+          ) ||
+          !(await read(backup)).equals(await read(file))
+        )
+          throw Error("Company is still in use or backup changed");
+        await fs.unlink(path.join(dir, file));
+      } finally {
+        writes--;
+      }
+    });
     guarded("record", async (id, name, data) => {
       if (
         !folder ||

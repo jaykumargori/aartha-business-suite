@@ -11,6 +11,10 @@ async function checkCards() {
         invoice_footer: "Footer",
       },
       data: { users: [] },
+      companies: [
+        { id: "a", active: true, name: "Test" },
+        { id: "b", active: false, name: "Second" },
+      ],
       user: { role: "Owner" },
     };
     $("#authScreen").classList.add("hidden");
@@ -32,12 +36,37 @@ async function checkCards() {
     window.loadApp = async () => {};
     setPage("settings");
     const keys = $$(".pref-card").map((b) => b.dataset.pref);
-    check(keys.length === 11 && keys.includes("access"), "owner cards");
+    check(keys.length === 12 && keys.includes("access"), "owner cards");
     for (const key of keys) {
       const button = document.querySelector('[data-pref="' + key + '"]');
       check(button.scrollWidth <= button.clientWidth + 1, key + " overflow");
       button.click();
       check($(".pref-detail .card"), key + " detail");
+      if (key === "companies") {
+        openCompanyDeletion();
+        check(
+          $("#deleteTarget").options.length === 2 &&
+            $("#deleteConfirmed").disabled,
+          "only inactive companies",
+        );
+        $("#deleteTarget").value = "b";
+        $("#deleteConfirmation").value = "Second";
+        $("#deleteConfirmation").dispatchEvent(
+          new Event("input", { bubbles: true }),
+        );
+        check(!$("#deleteConfirmed").disabled, "confirmed company");
+        closeModal();
+      }
+      if (key === "modules") {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        check(
+          $$('[role="switch"][data-module]').length === 16,
+          "company switches",
+        );
+        $('[data-module="tasks"]').click();
+        check(!$(".access-pending").hidden, "review module changes");
+        $('[data-access="discard"]').click();
+      }
       if (key === "access") {
         await new Promise((resolve) => setTimeout(resolve, 10));
         check($$(".reg-tabs button").length === 4, "access tabs");
@@ -88,7 +117,7 @@ async function checkCards() {
     check(
       $$(".pref-card").length === 8 &&
         !$(
-          '[data-pref="reset"],[data-pref="corrections"],[data-pref="access"]',
+          '[data-pref="modules"],[data-pref="reset"],[data-pref="corrections"],[data-pref="access"]',
         ),
       "staff access",
     );

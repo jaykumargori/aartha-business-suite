@@ -10,6 +10,32 @@ const Registers = (() => {
     /^(line amount|unit cost|line cost|interest|paid principal|paid interest|available stock|purchase cost|selling rate|total|received|paid|balance|outstanding|amount|principal|rate|emi|quantity|qty|invested|current value.*|interest rate|accrued interest|returns|realised g\/l|cost|salary|sum insured|premium|opening balance|debits|credits|closing (dr|cr)|gst rate|taxable.*|[cis]gst|total gst|debit total|stock lines|ledgers|parties|stock|vouchers|duplicates|open jobs|ready|overdue|before|after)$/i.test(
       name,
     );
+  let actionId = 0;
+  // Keep single shortcuts and mixed controls (e.g. task status) inline.
+  function groupActions(cell, label) {
+    const buttons = Array.from(cell.children);
+    if (buttons.length < 2 || !buttons.every((el) => el.matches("button")))
+      return;
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "btn sm reg-trigger";
+    trigger.textContent = "⋮ Actions";
+    trigger.setAttribute("aria-label", "Actions for " + label);
+    const popup = document.createElement("div");
+    popup.popover = "auto";
+    popup.className = "reg-popup";
+    popup.setAttribute("role", "group");
+    popup.setAttribute("aria-label", trigger.getAttribute("aria-label"));
+    popup.append(...buttons);
+    const anchor = "--reg-action-" + ++actionId;
+    trigger.style.anchorName = anchor;
+    popup.style.positionAnchor = anchor;
+    trigger.popoverTargetElement = popup;
+    popup.onclick = (event) => {
+      if (event.target.closest("button")) popup.hidePopover();
+    };
+    cell.replaceChildren(trigger, popup);
+  }
   function list(
     title,
     filter,
@@ -162,7 +188,7 @@ const Registers = (() => {
             : `<label><input type="checkbox" data-field="${j}" ${j === 0 ? "disabled" : ""} ${s.hidden.has(j) ? "" : "checked"}> ${esc(h)}</label>`,
         )
         .join("");
-      content.innerHTML = `
+      content.innerHTML = `${list.summary || ""}
     <div class="reg-tools">
     <input type="search" aria-label="Search ${esc(title)}" placeholder="Search all columns" value="${esc(s.query)}">
     <select aria-label="Filter by ${esc(list.filter)}"><option value="">All · ${esc(list.filter)}</option>${options.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>
@@ -227,6 +253,19 @@ const Registers = (() => {
         body.innerHTML = visible.map((r) => r.html).join("");
         for (const row of find("table").rows) {
           for (const td of row.cells) {
+            const header = headers[td.cellIndex];
+            if (
+              td.cellIndex === 0 &&
+              /^(Invoice|AARTHA Bill|Quote No\.|Job No\.)$/i.test(header)
+            )
+              td.classList.add("reg-id");
+            if (/^(Customer|Vendor)$/i.test(header))
+              td.classList.add("reg-party");
+            if (action(header)) {
+              td.classList.add("reg-commands");
+              if (row.parentElement === body)
+                groupActions(td, row.cells[0].textContent);
+            }
             td.hidden = s.hidden.has(td.cellIndex);
             if (numeric(headers[td.cellIndex])) td.classList.add("reg-number");
             if (
@@ -304,11 +343,10 @@ const Registers = (() => {
           details(e.target);
       };
       function details(row) {
-        const values = Array.from(
-          row.cells,
-          (td, j) =>
-            `<div><dt>${esc(headers[j] || "Actions")}</dt><dd>${td.innerHTML}</dd></div>`,
-        ).join("");
+        const values = Array.from(row.cells, (td, j) => {
+          const content = td.querySelector(".reg-popup") || td;
+          return `<div><dt>${esc(headers[j] || "Actions")}</dt><dd>${content.innerHTML}</dd></div>`;
+        }).join("");
         modal(esc(title), `<dl class="reg-record">${values}</dl>`, "", true);
       }
       host.onclick = (e) => {
