@@ -169,6 +169,89 @@ async function readCompanyRegistry(handle){try{const fh=await handle.getFileHand
 async function mirrorCompanyRegistry(){if(!dirHandle||!companyRegistry.length)return;const fh=await dirHandle.getFileHandle('AARTHA_COMPANIES.json',{create:true}),w=await fh.createWritable();const payload={schema:'aartha-company-registry',format_version:1,active_company_id:activeCompanyId,updated_at:now(),companies:companyRegistry};try{await w.write(JSON.stringify(payload,null,2));await w.close()}catch(e){try{await w.abort()}catch{}throw new Error('Could not save company list: '+(e.message||e))}}
 async function syncActiveCompanyMeta(){let c=companyRegistry.find(x=>x.id===activeCompanyId);if(!c){c={id:activeCompanyId,name:state.company?.name||'Company',data_file:activeDataFileName,created_at:now()};companyRegistry.push(c)}c.name=state.company?.name||'New Company (details required)';c.data_file=activeDataFileName;c.updated_at=now()}
 async function ensureCompanyRegistry(){if(!dirHandle)return;let list=await readCompanyRegistry(dirHandle);if(list&&list.length){companyRegistry=list;const saved=await get('activeCompanyId').catch(()=>null);activeCompanyId=(companyRegistry.some(x=>x.id===saved)?saved:null)||companyRegistry[0].id;const rec=companyRegistry.find(x=>x.id===activeCompanyId);activeDataFileName=rec.data_file||'AARTHA_DATA.json';return}let old=null;try{old=await readWorkspaceFromFolder(dirHandle,'AARTHA_DATA.json')}catch(e){if(e.name!=='NotFoundError')throw e}if(old){state=old;activeCompanyId='company-1';activeDataFileName='AARTHA_DATA.json';companyRegistry=[{id:activeCompanyId,name:state.company?.name||'Company 1',data_file:activeDataFileName,created_at:now()}];await mirrorCompanyRegistry();await put('activeCompanyId',activeCompanyId)}else{companyRegistry=[];activeCompanyId='company-1';activeDataFileName='AARTHA_DATA.json'}}
+async function deleteInactiveCompany(body) {
+  requireAdminAccess();
+  if (!dirHandle || !(await permission(dirHandle, true)))
+    throw Error('Reconnect the company folder.');
+  const original = companyRegistry,
+    target = original.find((c) => c.id === body?.company_id);
+  if (!target || target.id === activeCompanyId || original.length < 2)
+    throw Error(
+      'Choose an inactive company. The active company cannot be deleted.',
+    );
+  if (!target.name || body.confirmation !== target.name)
+    throw Error('Type the exact company name.');
+  const file = target.data_file;
+  if (
+    !/^AARTHA_(DATA|COMPANY_[a-zA-Z0-9_-]+)\.json$/.test(file) ||
+    original.some(
+      (c) =>
+        c !== target &&
+        (c.id === target.id ||
+          c.data_file.toLowerCase() === file.toLowerCase()),
+    )
+  )
+    throw Error('Unsafe company file reference.');
+  const read = async (name) =>
+    (await (await dirHandle.getFileHandle(name)).getFile()).text();
+  const raw = await read(file);
+  const data = await parseBackupBytes(new TextEncoder().encode(raw));
+  if (
+    data.company?.name !== target.name ||
+    !data.users.some(
+      (u) =>
+        u.username === sessionUser.username &&
+        u.active !== 0 &&
+        isAdminRole(u.role),
+    )
+  )
+    throw Error(
+      'An active administrator account in both companies is required.',
+    );
+  const backup =
+    'AARTHA_Backup_' +
+    new Date().toISOString().replace(/[:.]/g, '-') +
+    '.aartha';
+  const handle = await dirHandle.getFileHandle(backup, { create: true });
+  const writer = await handle.createWritable();
+  try {
+    await writer.write(raw);
+    await writer.close();
+  } catch (e) {
+    await writer.abort?.().catch(() => {});
+    throw e;
+  }
+  if ((await read(backup)) !== raw || (await read(file)) !== raw)
+    throw Error('Company backup verification failed. No company was deleted.');
+  const registry = JSON.parse(await read('AARTHA_COMPANIES.json'));
+  if (
+    registry.active_company_id !== activeCompanyId ||
+    JSON.stringify(registry.companies) !== JSON.stringify(original)
+  )
+    throw Error('Company list changed. Reopen the workspace.');
+  companyRegistry = original.filter((c) => c !== target);
+  try {
+    await mirrorCompanyRegistry();
+  } catch (e) {
+    companyRegistry = original;
+    throw e;
+  }
+  try {
+    if (dirHandle.removeVerifiedCompany)
+      await dirHandle.removeVerifiedCompany(file, backup);
+    else {
+      if ((await read(file)) !== raw)
+        throw Error('Company changed. Reopen the workspace.');
+      await dirHandle.removeEntry(file);
+    }
+  } catch (e) {
+    companyRegistry = original;
+    await mirrorCompanyRegistry();
+    throw e;
+  }
+  announceChange();
+  return { ok: true, backup };
+}
 async function switchCompanyRecord(id){const rec=companyRegistry.find(x=>x.id===String(id));if(!rec)throw new Error('Company not found.');await persist();const previousUser=sessionUser?.username||'admin';activeCompanyId=rec.id;activeDataFileName=rec.data_file||'AARTHA_DATA.json';state=await readWorkspaceFromFolder(dirHandle,activeDataFileName);migrateState();sessionUser=state.users.find(x=>x.username===previousUser&&x.active!==0)||state.users.find(x=>isAdminRole(x.role)&&x.active!==0)||null;if(!sessionUser)throw new Error('Your login is not available in this company. Contact the administrator.');sessionStorage.setItem('aartha-session',String(sessionUser.id));await put('activeCompanyId',activeCompanyId);await put('cacheCompanyId',activeCompanyId);await put(key,state);await mirrorCompanyRegistry();await mirrorLicenseFile();return {ok:true,company:state.company?.name||rec.name,active_company_id:activeCompanyId}}
 async function load(){try{idb=await openIDB();state=await get(key)||fresh();try{dirHandle=await workspaceFolder.restore(get)||null}catch{}}catch(err){console.warn('IndexedDB unavailable for this local AARTHA file; using localStorage fallback.',err);useLocalStorage=true;idb=null;try{state=JSON.parse(localStorage.getItem('aartha:'+key)||'null')||fresh()}catch(e){throw new Error('AARTHA cannot open its temporary recovery cache. Reconnect your AARTHA computer data folder or restore a portable backup.')}}
  if(dirHandle&&await permission(dirHandle,false)){try{await ensureCompanyRegistry();if(companyRegistry.length){const diskState=await readWorkspaceFromFolder(dirHandle,activeDataFileName);const diskTime=String(diskState.updated_at||''),cacheTime=String(state?.updated_at||''),cacheCompanyId=await get('cacheCompanyId').catch(()=>null);if(cacheCompanyId!==activeCompanyId||!state?.users?.length||diskTime>cacheTime||(diskTime===cacheTime&&Number(diskState.revision||0)>=Number(state.revision||0)))state=diskState;await put('activeCompanyId',activeCompanyId);await put('cacheCompanyId',activeCompanyId);await put(key,state)}}catch(e){if(e.name==='NotFoundError'){/* First run in an empty folder. */}else{throw new Error('AARTHA could not read the selected company database. No file was overwritten. '+(e.message||e))}}}
@@ -865,6 +948,7 @@ if(method==='POST'&&path==='/api/change-data-folder')return await chooseFolder()
 if(method==='POST'&&path==='/api/backup-now'){await persist();return {ok:true,file:folderLabel()}}
 if(method==='POST'&&path==='/api/restore'){const parsed=await parseBackupBase64(body.file_base64||'');state=parsed;sessionUser=null;sessionStorage.removeItem('aartha-session');await persist();return {ok:true}}
 if(method==='GET'&&path==='/api/companies'){if(!sessionUser)throw new Error('Please sign in.');return {companies:companyRegistry.map(x=>({...x,active:x.id===activeCompanyId})),active_company_id:activeCompanyId}}
+if(method==='DELETE'&&path==='/api/companies')return deleteInactiveCompany(body);
 if(method==='POST'&&path==='/api/companies/switch'){if(!sessionUser)throw new Error('Please sign in.');const result=await switchCompanyRecord(body.company_id);return result}
 if(method==='POST'&&path==='/api/companies'){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Administrator login required to create a company.');const name=String(body.name||'').trim();if(!name)throw new Error('Enter the new company name.');if(companyRegistry.some(x=>String(x.name||'').trim().toLowerCase()===name.toLowerCase()))throw new Error('A company with this name already exists.');await persist();const id='company-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6),file='AARTHA_COMPANY_'+id.replace(/[^a-z0-9_-]/gi,'_')+'.json',users=structuredClone(state.users||[]),loginName=sessionUser.username;state=fresh();state.users=users;state.company={id:1,name,gstin:String(body.gstin||''),phone:String(body.phone||''),email:String(body.email||''),address:String(body.address||''),state:String(body.state||''),currency:'INR'};companyRegistry.push({id,name,data_file:file,created_at:now()});activeCompanyId=id;activeDataFileName=file;sessionUser=state.users.find(x=>x.username===loginName)||state.users.find(x=>isAdminRole(x.role))||null;if(!sessionUser)throw new Error('Administrator login could not be copied to the new company.');sessionStorage.setItem('aartha-session',String(sessionUser.id));await put('activeCompanyId',activeCompanyId);await persist();return {ok:true,company:state.company,active_company_id:activeCompanyId}}
 if(method==='POST'&&path==='/api/company'){state.company={...(state.company||{}),...body,id:1};await persist();return {ok:true}}
@@ -923,6 +1007,7 @@ const map={'/api/quotations':'quotations','/api/expenses':'expenses','/api/inves
 if(method==='POST'&&path==='/api/import-csv'){const decoded=decodeURIComponent(escape(atob(body.file_base64||''))),lines=decoded.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean),head=parseCSVLine(lines.shift()||''),errors=[];let imported=0;lines.forEach((l,i)=>{try{const vals=parseCSVLine(l),d={};head.forEach((h,j)=>d[h]=vals[j]||'');addMaster(body.kind,d);imported++}catch(e){errors.push(`Row ${i+2}: ${e.message}`)}});await persist();return {ok:true,imported,errors}}
 if(method==='PATCH'){const m=path.match(/^\/api\/(tasks|service-jobs|policies)\/(\d+)$/);if(m){const t={tasks:'tasks','service-jobs':'service_jobs',policies:'policies'}[m[1]],r=row(t,Number(m[2]));if(!r)throw new Error('Record not found.');if(m[1]==='service-jobs'){
  const beforeStatus=r.status||'Received';
+ if(body.expected_status!==undefined&&beforeStatus!==body.expected_status)throw Error('Job status changed. Refresh and try again.');
  Object.assign(r,{status:body.status||r.status||'In Progress',approval_status:body.approval_status??r.approval_status??'Pending',priority:body.priority??r.priority??'Normal',diagnosis:body.diagnosis??r.diagnosis??'',work_performed:body.work_performed??r.work_performed??'',parts_used:body.parts_used??r.parts_used??'',final_amount:money(body.final_amount??r.final_amount),technician:body.technician??r.technician??'',expected_delivery:body.expected_delivery??r.expected_delivery??'',expected_delivery_time:body.expected_delivery_time??r.expected_delivery_time??'',processor:body.processor??r.processor??'',ram:body.ram??r.ram??'',storage:body.storage??r.storage??'',graphics:body.graphics??r.graphics??'',operating_system:body.operating_system??r.operating_system??'',notes:body.notes??r.notes??'',updated_at:now()});
  const changes=[];if(beforeStatus!==r.status)changes.push(`Status changed from ${beforeStatus} to ${r.status}.`);if(body.approval_status&&body.approval_status!==r._last_approval_status)changes.push(`Customer approval: ${body.approval_status}.`);if(body.diagnosis!==undefined)changes.push('Diagnosis / assessment updated.');if(body.work_performed!==undefined)changes.push('Work performed updated.');if(body.parts_used!==undefined)changes.push('Parts / materials notes updated.');if(body.technician!==undefined)changes.push(`Technician assigned: ${body.technician||'Unassigned'}.`);if(body.final_amount!==undefined)changes.push(`Final estimate / charge updated to ${money(body.final_amount)}.`);
  r._last_approval_status=r.approval_status;
@@ -933,7 +1018,16 @@ let localMutationQueue=Promise.resolve();
 async function api(path,method='GET',body=null){
  await ready;
  const verb=String(method||'GET').toUpperCase();
- const run=async()=>{await refreshFromStorage();return dispatchApi(path,verb,body)};
+ const run=async()=>{
+  // A second tab must not recreate a removed company or overwrite a newer registry.
+  if(verb!=='GET'&&dirHandle&&companyRegistry.length&&sessionUser&&path!=='/api/logout'){
+   const disk=await readCompanyRegistry(dirHandle);
+   if(!disk||disk.length!==companyRegistry.length||disk.some((c,i)=>c.id!==companyRegistry[i].id||c.data_file!==companyRegistry[i].data_file))
+    throw Error('Company list changed. Reopen the workspace before saving.');
+  }
+  await refreshFromStorage();
+  return dispatchApi(path,verb,body);
+ };
  if(['POST','PATCH','PUT','DELETE'].includes(verb)&&!['/api/login','/api/logout'].includes(path)){
   if(navigator.locks?.request)return navigator.locks.request('aartha-workspace-write-lock',run);
   const next=localMutationQueue.then(run,run);localMutationQueue=next.catch(()=>{});return next;

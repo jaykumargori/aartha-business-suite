@@ -97,6 +97,7 @@ async function start(chrome = false) {
   if (chrome)
     window.showDirectoryPicker = async () => ({
       name: "mock Chrome folder",
+      removeEntry: async name=>fs.unlinkSync(path.join(dir,name)),
       queryPermission: async () => "granted",
       async getFileHandle(name, { create = false } = {}) {
         const file = path.join(dir, name);
@@ -208,6 +209,7 @@ async function check(chrome, demo) {
   });
   await db.api("/api/logout", "POST");
   await db.api("/api/login", "POST", staff);
+  await assert.rejects(db.api("/api/companies","DELETE",{}), /Owner or Admin/);
   let staffBoot = await db.api("/api/bootstrap");
   assert.equal(staffBoot.user.permissions.modules.expenses, true);
   assert.equal(staffBoot.user.permissions.actions.expenses.export, false);
@@ -248,6 +250,84 @@ async function check(chrome, demo) {
   const accessAudit = await db.api("/api/access-control");
   assert.ok(accessAudit.audit.some((x) => x.action === "USER_CREATED" && x.reason === "New team member"));
   assert.ok(accessAudit.audit.some((x) => x.action === "USER_UPDATED"));
+  if (!demo) {
+    const job = await db.api("/api/service-jobs", "POST", {
+      customer_name: "Test job",
+      customer_phone: "9999998888",
+      device: "Laptop",
+    });
+    const endpoint = "/api/service-jobs/" + job.id;
+    await db.api(endpoint, "PATCH", {
+      status: "Ready",
+      expected_status: "Received",
+    });
+    await assert.rejects(
+      db.api(endpoint, "PATCH", {
+        status: "Delivered",
+        expected_status: "Received",
+      }),
+      /status changed/,
+    );
+    await db.api(endpoint, "PATCH", {
+      status: "Delivered",
+      expected_status: "Ready",
+    });
+    assert.equal(db.getState().service_job_events.at(-1).status, "Delivered");
+    const initial = await db.api("/api/bootstrap");
+    const other = await db.api("/api/companies", "POST", {
+      name: "Temporary company",
+    });
+    const deletion = {
+      company_id: other.active_company_id,
+      confirmation: "Temporary company",
+    };
+    await assert.rejects(
+      db.api("/api/companies", "DELETE", deletion),
+      /inactive/,
+    );
+    assert.equal(
+      (await db.api("/api/bootstrap")).user.permissions.modules.mediclaim,
+      true,
+    );
+    await db.api("/api/companies/switch", "POST", {
+      company_id: initial.active_company_id,
+    });
+    assert.equal(
+      (await db.api("/api/bootstrap")).user.permissions.modules.mediclaim,
+      false,
+    );
+    await assert.rejects(
+      db.api("/api/companies", "DELETE", {
+        ...deletion,
+        confirmation: "Wrong",
+      }),
+      /exact/,
+    );
+    const filename = (await db.api("/api/companies")).companies.find(
+      (c) => c.id === deletion.company_id,
+    ).data_file;
+    const raw = fs.readFileSync(path.join(dir, filename));
+    const registryPath = path.join(dir, "AARTHA_COMPANIES.json");
+    const originalRegistry = fs.readFileSync(registryPath);
+    const changed = JSON.parse(originalRegistry);
+    changed.companies.pop();
+    fs.writeFileSync(registryPath, JSON.stringify(changed));
+    await assert.rejects(
+      db.api("/api/companies", "DELETE", deletion),
+      /list changed/,
+    );
+    assert.deepEqual(fs.readFileSync(path.join(dir, filename)), raw);
+    fs.writeFileSync(registryPath, originalRegistry);
+    const result = await db.api("/api/companies", "DELETE", deletion);
+    assert.deepEqual(fs.readFileSync(path.join(dir, result.backup)), raw);
+    assert.ok(!fs.existsSync(path.join(dir, filename)));
+    db = await start(chrome);
+    await db.api("/api/login", "POST", user);
+    const after = await db.api("/api/bootstrap");
+    assert.equal(after.companies.length, 1);
+    assert.equal(after.data.service_jobs.at(-1).status, "Delivered");
+    assert.equal(after.company.name, user.company_name);
+  }
   if (demo) {
     fs.mkdirSync("dist", { recursive: true });
     const out = fs.mkdtempSync("dist/demo-");

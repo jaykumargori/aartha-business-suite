@@ -13,5 +13,7 @@ contextBridge.exposeInMainWorld("desktop", {
       ipcRenderer.invoke("updates:install", version, active),
   },
   folder: (pick) => ipcRenderer.invoke("folder", pick),
+  removeVerifiedCompany: (id, file, backup) =>
+    ipcRenderer.invoke("removeVerifiedCompany", id, file, backup),
   record: (id, name, data) => ipcRenderer.invoke("record", id, name, data),
 });

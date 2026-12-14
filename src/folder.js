@@ -3,6 +3,8 @@ async function desktopFolder(pick) {
   if (!chosen) return null;
   return {
     name: chosen.name,
+    removeVerifiedCompany: (file, backup) =>
+      desktop.removeVerifiedCompany(chosen.id, file, backup),
     queryPermission: async () => "granted",
     async getFileHandle(name) {
       const read = async () => {

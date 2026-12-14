@@ -162,7 +162,7 @@ const Registers = (() => {
             : `<label><input type="checkbox" data-field="${j}" ${j === 0 ? "disabled" : ""} ${s.hidden.has(j) ? "" : "checked"}> ${esc(h)}</label>`,
         )
         .join("");
-      content.innerHTML = `
+      content.innerHTML = `${list.summary || ""}
     <div class="reg-tools">
     <input type="search" aria-label="Search ${esc(title)}" placeholder="Search all columns" value="${esc(s.query)}">
     <select aria-label="Filter by ${esc(list.filter)}"><option value="">All · ${esc(list.filter)}</option>${options.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>

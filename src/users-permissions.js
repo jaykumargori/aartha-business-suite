@@ -106,7 +106,7 @@
   const owner = () => lower(S.boot.user.role) === "owner";
   const inAccess = () =>
     S.page === "settings" &&
-    ["access", "users"].includes(S.settingsSection) &&
+    ["access", "users", "modules"].includes(S.settingsSection) &&
     isAdmin();
   const scope = () =>
     JSON.stringify([
@@ -219,7 +219,13 @@
     if (!draft)
       return `<div class="pref-detail">${back}<div class="card panel" role="status">${error ? '<button class="btn" data-access="refresh">Retry loading permissions</button>' : "Loading permissions…"}</div></div>`;
     const count = modules.filter((m) => modEnabled(draft, m.key)).length;
-    const before = `<div class="pref-detail access-page">${back}${pageHead("COMPANY CONFIGURATION", "Users & Permissions", "Manage team accounts, company modules and role permissions.", `<button class="btn primary" data-access="add">＋ Add member</button>`)}
+    const modulesOnly = S.settingsSection === "modules";
+    const moduleTab = Registers.panel("Modules", count, (el, state) =>
+      controls(el, state, false),
+    );
+    const before = modulesOnly
+      ? `<div class="pref-detail access-page">${back}${pageHead("COMPANY CONFIGURATION", "Company modules", esc(S.boot.company.name) + " · " + count + " of " + modules.length + " enabled")}`
+      : `<div class="pref-detail access-page">${back}${pageHead("COMPANY CONFIGURATION", "Users & Permissions", "Manage team accounts, company modules and role permissions.", `<button class="btn primary" data-access="add">＋ Add member</button>`)}
  <div class="stat-grid">${stat("Active members", users.filter((u) => u.active).length, `${users.length} team accounts`, "◎")}${stat("Enabled modules", `${count} / ${modules.length}`, "Company-wide availability", "▦")}${stat("Role templates", roles.length, "Customisable roles", "◇")}${stat(
    "Individual exceptions",
    users.reduce((n, u) => n + exceptions(u), 0),
@@ -228,16 +234,16 @@
  )}</div>`;
     return Registers.page(
       before,
-      [
-        teamList(users, draft),
-        Registers.panel("Modules", count, (el, state) =>
-          controls(el, state, false),
-        ),
-        Registers.panel("Role permissions", roles.length, (el, state) =>
-          controls(el, state, true),
-        ),
-        activityList(audit),
-      ],
+      modulesOnly
+        ? [moduleTab]
+        : [
+            teamList(users, draft),
+            moduleTab,
+            Registers.panel("Role permissions", roles.length, (el, state) =>
+              controls(el, state, true),
+            ),
+            activityList(audit),
+          ],
       `<div class="access-pending" hidden><strong role="status"></strong><button class="btn" data-access="discard">Discard</button><button class="btn primary" data-access="review">Review changes →</button></div></div>`,
     );
   }
