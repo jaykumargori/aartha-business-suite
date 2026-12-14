@@ -80,9 +80,11 @@ require("./browser-ui.cjs")("registers", async function () {
       data[p] = ["GST", "Non-GST", "Non-GST"].map((bill_type, i) => ({
         id: i + 1,
         bill_type,
+        invoice_no: "SI-0008" + i,
+        bill_no: "PB-0008" + i,
         total: i + 1,
         status: i === 2 ? "Cancelled" : "Open",
-        balance: 0,
+        balance: i === 0 ? 1 : 0,
       }));
       show(p);
       for (const [index, rows, total] of [
@@ -102,6 +104,36 @@ require("./browser-ui.cjs")("registers", async function () {
           "tax default",
         );
       }
+      click('[data-tab="0"]');
+      const wrap = $(".registers .table-wrap");
+      const row = $(".registers tbody tr:last-child");
+      const id = row.cells[0];
+      const trigger = row.querySelector(".reg-trigger");
+      check(id.offsetHeight <= 56 && id.offsetWidth >= 100, "compact bill ID");
+      check(
+        !$(".registers tbody tr:first-child .reg-trigger"),
+        "direct history",
+      );
+      check(
+        trigger.getBoundingClientRect().right <=
+          wrap.getBoundingClientRect().right,
+        "sticky actions",
+      );
+      trigger.click();
+      const popup = row.querySelector(".reg-popup:popover-open");
+      check(
+        popup?.textContent.includes(p === "sales" ? "Receive" : "Pay"),
+        "payment shortcut",
+      );
+      const bounds = popup.getBoundingClientRect();
+      check(
+        bounds.left > 0 &&
+          bounds.bottom <= innerHeight &&
+          Math.abs(bounds.right - trigger.getBoundingClientRect().right) < 2,
+        "anchored menu",
+      );
+      popup.hidePopover();
+      click('[data-tab="2"]');
       openTransaction(p === "sales" ? "sale" : "purchase");
       check($("#billType").value === "Non-GST", "new bill uses selected tab");
       closeModal();
