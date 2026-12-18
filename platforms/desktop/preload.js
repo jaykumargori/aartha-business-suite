@@ -6,8 +6,6 @@ contextBridge.exposeInMainWorld("desktop", {
     },
     check: () => ipcRenderer.invoke("updates:check"),
     choose: () => ipcRenderer.invoke("updates:choose"),
-    login: () => ipcRenderer.invoke("updates:login"),
-    logout: () => ipcRenderer.invoke("updates:logout"),
     backups: () => ipcRenderer.invoke("updates:backups"),
     install: (version, active) =>
       ipcRenderer.invoke("updates:install", version, active),

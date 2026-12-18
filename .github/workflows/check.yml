@@ -151,6 +151,31 @@ jobs:
           fi
           echo "[Download this build](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Publish verified installers to the public download repository
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ secrets.AARTHA_RELEASES_TOKEN }}
+          GH_REPO: jaykumargori/aartha-releases
+          SOURCE_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.manifest.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure AARTHA_RELEASES_TOKEN for the downloads repository}"
+          tag="main-$GITHUB_SHA"
+          head=$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded public release."
+            exit 0
+          fi
+          if ! gh release view "$tag" --json isDraft --jq '.isDraft' | grep -qx false; then
+            gh release create "$tag" --latest --title "AARTHA v$VERSION" \
+              --notes-file ../notes.md \
+              AARTHA-macOS-arm64.dmg AARTHA-macOS-x64.dmg AARTHA-Windows-x64.exe \
+              AARTHA-Chrome.zip SHA256SUMS.txt update.json
+          fi
+          echo "[Public downloads](https://github.com/$GH_REPO/releases/latest)" >> "$GITHUB_STEP_SUMMARY"
+
   cleanup:
     needs: release
     runs-on: ubuntu-latest

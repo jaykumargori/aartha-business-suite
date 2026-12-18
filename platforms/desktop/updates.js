@@ -4,7 +4,7 @@ const fs = require("node:fs/promises"),
 const { createReadStream, createWriteStream } = require("node:fs");
 const { pipeline } = require("node:stream/promises");
 const { Readable } = require("node:stream");
-const repo = "https://github.com/jaykumargori/aartha-business-suite";
+const repo = "https://github.com/jaykumargori/aartha-releases";
 const dataName = /^AARTHA_(DATA|COMPANY_[a-zA-Z0-9_-]+)\.json$/;
 const registry = "AARTHA_COMPANIES.json",
   license = "AARTHA_LICENSE.json";
@@ -134,7 +134,6 @@ async function setup({
   session,
   dialog,
   shell,
-  BrowserWindow,
   guarded,
   windowFor,
   workspace,
@@ -192,48 +191,14 @@ async function setup({
   auth.setPermissionCheckHandler(() => false);
   const fetchAsset = (target, ms) =>
     auth.fetch(repo + "/releases/" + target, {
-      credentials: "include",
+      credentials: "omit",
       cache: "no-store",
       signal: AbortSignal.timeout(ms),
     });
   const key =
     publicKey || (await fs.readFile(path.join(__dirname, "update-public.pub")));
   let offer,
-    busy = false,
-    login;
-  guarded("updates:login", async () => {
-    if (login) {
-      login.focus();
-      return;
-    }
-    login = new BrowserWindow({
-      width: 580,
-      height: 760,
-      parent: windowFor(),
-      webPreferences: {
-        session: auth,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
-    login.on("closed", () => (login = null));
-    login.webContents.on("will-navigate", (event, url) => {
-      if (new URL(url).origin !== "https://github.com") event.preventDefault();
-    });
-    login.webContents.on("did-navigate", (_, url) => {
-      if (url.startsWith(repo + "/releases")) login?.close();
-    });
-    await login.loadURL(
-      "https://github.com/login?return_to=" +
-        encodeURIComponent(repo + "/releases"),
-    );
-  });
-  guarded("updates:logout", async () => {
-    login?.close();
-    offer = null;
-    await auth.clearStorageData();
-  });
+    busy = false;
   guarded("updates:backups", async () => {
     await shell.openPath(root);
   });
@@ -247,7 +212,7 @@ async function setup({
     const res = await fetchAsset("latest/download/update.json", 25000);
     if (!res.ok || res.headers.get("content-type")?.includes("text/html"))
       throw Error(
-        "Sign in with repository access and check again. The latest release must include a signed update.",
+        "Could not retrieve the signed update. Check your connection and try again.",
       );
     const bytes = Buffer.from(await res.arrayBuffer());
     return inspect(bytes);

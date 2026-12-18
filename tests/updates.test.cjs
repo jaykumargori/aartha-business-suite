@@ -142,12 +142,19 @@ for (const [platformName, architecture] of [
             on() {},
             setPermissionRequestHandler() {},
             setPermissionCheckHandler() {},
-            fetch: async (url) =>
-              new Response(
+            fetch: async (url, options) => {
+              assert.ok(
+                url.startsWith(
+                  "https://github.com/jaykumargori/aartha-releases/releases/",
+                ),
+              );
+              assert.equal(options.credentials, "omit");
+              return new Response(
                 url.endsWith(".json")
                   ? JSON.stringify({ payload, signature })
                   : installer,
-              ),
+              );
+            },
           }),
         },
         dialog: {
