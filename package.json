@@ -7,7 +7,7 @@
     "@electron/asar": "3.4.1"
   },
   "name": "aartha-offline",
-  "version": "1.3.0",
+  "version": "1.3.0-internal.1",
   "main": "platforms/desktop/main.js",
   "description": "AARTHA Business Suite Offline",
   "author": "AARTHA",
@@ -20,10 +20,11 @@
     "build:mac-intel": "npm run package:mac-intel && node scripts/dmg.cjs x64",
     "build:windows": "electron-builder --win nsis --x64 --publish never",
     "build:demo": "node tests/check.cjs --demo",
-    "verify": "node tests/verify.cjs"
+    "verify": "node tests/verify.cjs",
+    "build:windows:internal": "electron-builder --win nsis --x64 --publish never"
   },
   "build": {
-    "productName": "AARTHA",
+    "productName": "AARTHA INTERNAL TEST",
     "appId": "com.aartha.offline",
     "files": [
       "platforms/desktop/*.js",
