@@ -8,6 +8,12 @@ The main branch is the source of truth for the offline v1.3.0 validation candida
 - `platforms/desktop/` contains the Electron main process, preload bridge and app icons. Only the main process handles desktop paths.
 - `docs/` preserves historical notes and the pilot test plan from the extension.
 
+
+
+## Internal testing branch
+
+This branch is an internal-only test build. It reports an unrestricted internal-test license status and skips the 7-day trial and signed-license validity write restrictions so NEXT IT can exercise all workflows without activation. Normal owner/staff login and role/module permissions remain enabled. Do not merge, cherry-pick or distribute these changes as a customer release. Customer licensing remains unchanged on `main`.
+
 ## Development
 
 Use Node.js 22.12+ and npm. Run commands from this directory. Run `npm ci` first.
