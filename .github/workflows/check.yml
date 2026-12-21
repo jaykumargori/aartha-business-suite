@@ -31,6 +31,7 @@ jobs:
       - run: node scripts/release.cjs
       - run: npm ci
       - run: npm test
+      - run: node tests/cloud-license.cjs
       - run: node --test tests/updates.test.cjs
       - name: Check desktop and mobile layouts
         run: |
