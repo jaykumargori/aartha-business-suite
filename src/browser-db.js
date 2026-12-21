@@ -268,7 +268,8 @@ async function switchCompanyRecord(id){const rec=companyRegistry.find(x=>x.id===
 function storageGetValue(k){try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch(e){return null}}
 function storageSetValue(k,v){try{if(typeof localStorage!=='undefined')localStorage.setItem(k,v)}catch(e){}}
 function storageRemoveValue(k){try{if(typeof localStorage!=='undefined'){if(typeof localStorage.removeItem==='function')localStorage.removeItem(k);else localStorage.setItem(k,'')}}catch(e){}}
-function cloudRequested(){return storageGetValue(CLOUD_MODE_KEY)==='cloud'}
+function isWebCloudHost(){try{if(typeof location==='undefined'||!location)return false;const proto=String(location.protocol||''),host=String(location.hostname||'');return /^https?:$/.test(proto)&&(host==='aarthabusinesssuite.com'||host.endsWith('.aarthabusinesssuite.com'))}catch(e){return false}}
+function cloudRequested(){const mode=storageGetValue(CLOUD_MODE_KEY);if(mode==='cloud')return true;if(mode==='local')return false;return isWebCloudHost()}
 function cloudReadConnection(){try{const raw=storageGetValue(CLOUD_STORAGE_KEY);const v=raw?JSON.parse(raw):null;return v&&typeof v==='object'?v:null}catch(e){return null}}
 function cloudWriteConnection(v){if(v)storageSetValue(CLOUD_STORAGE_KEY,JSON.stringify(v));else storageRemoveValue(CLOUD_STORAGE_KEY)}
 function cloudForgetConnection(){storageRemoveValue(CLOUD_STORAGE_KEY)}
@@ -514,7 +515,7 @@ function cloudBootstrapPayload(){
 function useCloudMode(){storageSetValue(CLOUD_MODE_KEY,'cloud');try{if(typeof location!=='undefined'&&location&&typeof location.reload==='function'){location.reload();return true}}catch(e){}return true}
 async function useLocalMode(){
  if(cloudToken()){try{await cloudHttp('/auth/logout',{method:'POST',body:{}})}catch(e){}}
- cloudForgetConnection();storageRemoveValue(CLOUD_MODE_KEY);
+ cloudForgetConnection();storageSetValue(CLOUD_MODE_KEY,'local');
  cloudModeActive=false;cloudSession=null;cloudBootError=null;sessionUser=null;cloudRevisions={};
  try{if(typeof location!=='undefined'&&location&&typeof location.reload==='function'){location.reload();return true}}catch(e){}
  return true;

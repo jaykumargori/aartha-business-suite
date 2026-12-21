@@ -50,7 +50,7 @@ function makeServer() {
     return acc;
   };
   server.fetch = async (input, options = {}) => {
-    const url = new URL(String(input));
+    const url = new URL(String(input), "https://aarthabusinesssuite.com");
     const method = String(options.method || "GET").toUpperCase();
     const prefix = "/api/cloud";
     if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected fetch URL: " + input);
@@ -137,7 +137,7 @@ function makeServer() {
   return server;
 }
 
-async function createContext({ server, mode = "local", token = "", localWorkspace = null, localSession = null }) {
+async function createContext({ server, mode = "local", token = "", localWorkspace = null, localSession = null, location = null }) {
   const idbStore = new Map();
   if (localWorkspace) idbStore.set("workspace", structuredClone(localWorkspace));
   const localStore = new Map();
@@ -196,7 +196,7 @@ async function createContext({ server, mode = "local", token = "", localWorkspac
     navigator: {},
     URL: { createObjectURL: () => "blob:test", revokeObjectURL: () => {} },
     document: { createElement: () => ({ click() {}, set href(v) {}, set download(v) {} }) },
-    location: { protocol: "file:", hostname: "", origin: "null", reload() {} },
+    location: location || { protocol: "file:", hostname: "", origin: "null", reload() {} },
     setTimeout,
     clearTimeout,
     localStorage: {
@@ -453,7 +453,7 @@ async function run() {
     const { db, localStore } = await createContext({ server, mode: "cloud", token: "tok_switch" });
     assert.equal((await db.api("/api/status")).cloud_mode, true);
     await db.useLocalMode();
-    assert.equal(localStore.get("aartha:storage-mode"), undefined, "local mode key restored");
+    assert.equal(localStore.get("aartha:storage-mode"), "local", "explicit local choice stored");
     assert.equal(localStore.get("aartha:cloud-connection"), undefined, "cloud token cleared when leaving cloud");
     const localStatus = await db.api("/api/status");
     assert.equal(localStatus.cloud_mode, undefined);
@@ -463,7 +463,53 @@ async function run() {
     assert.equal((await db.api("/api/status")).cloud_authenticated, false);
   }
 
-  console.log("PASS cloud mode client adapter (setup, save/reload, conflict, read-only, companies, logout/login, migration, restore, reset, member role, mode switch)");
+  // 7. Web app on the AARTHA domain defaults to Cloud; desktop and extension default to Local.
+  {
+    const server = makeServer();
+    const web = await createContext({
+      server,
+      mode: null,
+      location: { protocol: "https:", hostname: "aarthabusinesssuite.com", origin: "https://aarthabusinesssuite.com", reload() {} },
+    });
+    assert.equal(web.db.isCloudMode(), true, "web app defaults to Cloud on the AARTHA domain");
+    const webStatus = await web.db.api("/api/status");
+    assert.equal(webStatus.cloud_mode, true);
+    assert.equal(webStatus.cloud_authenticated, false);
+    assert.equal(webStatus.setup_required, false);
+    await web.db.useLocalMode();
+    assert.equal(web.localStore.get("aartha:storage-mode"), "local", "choosing Local on the web stays Local after reload");
+    assert.equal(web.db.isCloudMode(), false);
+    const localStatus = await web.db.api("/api/status");
+    assert.equal(localStatus.cloud_mode, undefined);
+    assert.equal(localStatus.setup_required, true);
+    web.db.useCloudMode();
+    assert.equal(web.localStore.get("aartha:storage-mode"), "cloud");
+
+    const sub = await createContext({
+      server,
+      mode: null,
+      location: { protocol: "https:", hostname: "app.aarthabusinesssuite.com", origin: "https://app.aarthabusinesssuite.com", reload() {} },
+    });
+    assert.equal(sub.db.isCloudMode(), true, "subdomain defaults to Cloud");
+
+    const ext = await createContext({
+      server,
+      mode: null,
+      location: { protocol: "chrome-extension:", hostname: "abcdef", origin: "chrome-extension://abcdef", reload() {} },
+    });
+    assert.equal(ext.db.isCloudMode(), false, "Chrome extension defaults to Local");
+    assert.equal((await ext.db.api("/api/status")).cloud_mode, undefined);
+
+    const desktop = await createContext({
+      server,
+      mode: null,
+      location: { protocol: "file:", hostname: "", origin: "null", reload() {} },
+    });
+    assert.equal(desktop.db.isCloudMode(), false, "Desktop app defaults to Local");
+    assert.equal((await desktop.db.api("/api/status")).cloud_mode, undefined);
+  }
+
+  console.log("PASS cloud mode client adapter (setup, save/reload, conflict, read-only, companies, logout/login, migration, restore, reset, member role, mode switch, default mode per platform)");
 }
 
 run().catch((error) => {
