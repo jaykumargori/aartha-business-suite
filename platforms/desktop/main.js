@@ -5,11 +5,16 @@ const {
   ipcMain,
   shell,
   Menu,
+  safeStorage,
 } = require("electron");
 const fs = require("node:fs/promises"),
   path = require("node:path"),
   { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
+const { createCloudLicenseManager, createLicenseStateSealer } = require(path.join(
+  __dirname,
+  "cloud-license.js",
+));
 const home = pathToFileURL(path.join(__dirname, "../../src/index.html")).href;
 let win, folder;
 function external(url) {
@@ -56,6 +61,46 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
     const config = path.join(app.getPath("userData"), "workspace-path.json");
+    const markerDir = path.join(app.getPath("appData"), ".aartha-license-guard");
+    let sealer = null;
+    if (app.isPackaged === true) {
+      try {
+        sealer = createLicenseStateSealer({ safeStorage, markerDir, product: "business-suite" });
+      } catch {}
+    }
+    const license = createCloudLicenseManager({
+      product: "business-suite",
+      appVersion: "1.3.0",
+      stateDir: app.getPath("userData"),
+      edition: "Business Suite",
+      sealer: sealer || undefined,
+      markerDir: sealer ? markerDir : undefined,
+    });
+    const publishLicense = (result) => {
+      try {
+        const status = result?.status || result;
+        if (win && !win.isDestroyed?.() && status)
+          win.webContents?.send?.("license:changed", status);
+      } catch {}
+    };
+    const cleanLicenseExtra = (extra) => ({
+      local_config:
+        extra && typeof extra.local_config === "object"
+          ? extra.local_config
+          : {},
+    });
+    guarded("license:info", () => license.getInfo());
+    guarded("license:status", () => license.getStatus());
+    guarded("license:enroll", async (code, extra) => {
+      const result = await license.enroll(code, cleanLicenseExtra(extra));
+      publishLicense(result);
+      return result;
+    });
+    guarded("license:sync", async (event, extra) => {
+      const result = await license.sync(event || "manual", cleanLicenseExtra(extra));
+      publishLicense(result);
+      return result;
+    });
     guarded("folder", async (pick) => {
       let dir;
       if (pick) {
@@ -136,4 +181,21 @@ else
     app.on("second-instance", () => win.focus());
     win.on("closed", () => app.quit());
     await win.loadURL(home);
+    license
+      .syncOnStartup()
+      .then((result) => publishLicense(result))
+      .catch(() => {});
+    if (typeof setInterval === "function") {
+      const licenseTimer = setInterval(() => {
+        license
+          .syncIfDue()
+          .then((result) => {
+            if (!result?.skipped) publishLicense(result);
+          })
+          .catch(() => {});
+      }, 5 * 60 * 1000);
+      licenseTimer?.unref?.();
+      if (typeof app.on === "function")
+        app.on("before-quit", () => clearInterval(licenseTimer));
+    }
   });

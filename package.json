@@ -18,7 +18,8 @@
     "build:mac": "electron-builder --mac dir --arm64 && node scripts/dmg.cjs",
     "build:windows": "electron-builder --win nsis --x64",
     "build:demo": "node tests/check.cjs --demo",
-    "verify": "node tests/verify.cjs"
+    "verify": "node tests/verify.cjs",
+    "test:license": "node tests/cloud-license.cjs"
   },
   "build": {
     "productName": "AARTHA",
