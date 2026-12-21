@@ -32,6 +32,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node tests/cloud-license.cjs
+      - run: node tests/cloud-mode.cjs
       - run: node --test tests/updates.test.cjs
       - name: Check desktop and mobile layouts
         run: |
@@ -40,6 +41,7 @@ jobs:
           node tests/settings-cards.cjs
           node tests/access.cjs
           node tests/updates.cjs
+          node tests/cloud-ui.cjs
       - name: Validate extension on pull requests
         if: github.event_name == 'pull_request'
         run: npm run build:extension && npm run verify -- chrome
