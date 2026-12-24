@@ -4,7 +4,7 @@
 'use strict';
 const DB_NAME='AARTHA_CHROME_LOCAL'; const DB_VERSION=1; const STORE='records';
 let idb=null, state=null, dirHandle=null, sessionUser=null, saveQueue=Promise.resolve(), useLocalStorage=false, lastSafetyBackupAt=0, licenseRecord=null, companyRegistry=[], activeCompanyId='company-1', activeDataFileName='AARTHA_DATA.json';
-let cloudSession=null, cloudModeActive=false, cloudBootError=null, cloudRevisions={}, localContext=null;
+let cloudSession=null, cloudModeActive=false, cloudBootError=null, cloudRevisions={};
 // Performance caches. All are validated against the live state arrays, so a
 // company switch, restore or reset automatically invalidates them.
 const idCache=new Map(), rowCache=new Map();
@@ -381,7 +381,8 @@ function cloudLicenseStatus(){
 }
 function cloudRoleToLocal(role){const r=String(role||'').toLowerCase();return r==='owner'?'Owner':r==='admin'?'Admin':'Manager'}
 function cloudSanitizeState(){if(!state||typeof state!=='object')return state;delete state.license;delete state.licence;state.users=[];return state}
-function cloudAccountUser(){const a=cloudSession?.account||{};return {id:'cloud-account',username:a.email||'cloud',display_name:a.name||a.email||'Cloud user',role:cloudRoleToLocal(a.role),active:1,_cloud:true}}
+// Moved team members keep the role and permission exceptions of each company.
+function cloudAccountUser(){const a=cloudSession?.account||{},access=a.access?.[activeCompanyId];return {id:'cloud-account',username:a.username||a.email||'cloud',display_name:a.name||a.email||'Cloud user',role:access?.role||cloudRoleToLocal(a.role),permission_overrides:access?.permission_overrides||{},active:1,_cloud:true}}
 function cloudFolderLabel(){return 'AARTHA Cloud · '+(cloudSession?.workspace?.name||cloudSession?.account?.client_name||'Workspace')}
 function cloudPublicState(){
  return {cloud_mode:true,origin:cloudOriginLabel(),api_base:cloudApiBase(),authenticated:!!cloudModeActive,account:cloudSession?.account||null,workspace:cloudSession?.workspace||null,license_state:cloudSession?.licenseState||null,connection_error:cloudBootError||null};
@@ -582,20 +583,96 @@ async function cloudDeleteCompany(body){
  try{const ws=await cloudHttp('/workspace');cloudSession.workspace=ws.workspace||cloudSession.workspace;cloudSession.companies=ws.companies||cloudSession.companies}catch(e){}
  return {ok:true,cloud:true};
 }
-async function cloudUploadLocalCompany(){
- if(!cloudModeActive||!cloudSession)throw new Error('Please sign in to your AARTHA Cloud workspace.');
- if((cloudSession.licenseState||'active')!=='active')throw new Error('The Business Suite license is '+cloudSession.licenseState+'. Cloud data is read-only until the license is active again.');
- if((cloudSession.companies||[]).length)throw new Error('This cloud workspace already has a company. Delete it first or ask AARTHA to reset the cloud workspace before uploading local data.');
- let local=localContext?.state||null;
- if(!local){try{local=await get(key)}catch(e){}}
- if(!local||!Array.isArray(local.users)||!local.users.length)throw new Error('No local AARTHA workspace was found on this computer to upload. Sign in with a local workspace first, or create a company in Cloud and enter data there.');
- const baseName=String(local.company?.name||'Company').trim()||'Company';
- const id='company-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
- const payload=structuredClone(local);delete payload.license;delete payload.licence;payload.users=[];
- const res=await cloudHttp('/companies/'+encodeURIComponent(id),{method:'PUT',body:{name:baseName,data:payload,base_revision:0}});
- await cloudHttp('/workspace',{method:'PUT',body:{active_company_id:id}});
- await cloudLoadSession();
- return {ok:true,company_id:id,company_name:baseName,revision:Number(res.company?.revision||1)};
+// ---- Move this computer's workspace to AARTHA Cloud ----
+const CLOUD_MOVED_KEY='aartha:moved-to-cloud', CLOUD_COMPANY_LIMIT=12000000;
+function movedToCloud(){try{return JSON.parse(storageGetValue(CLOUD_MOVED_KEY)||'null')}catch(e){return null}}
+function requireMoveAccess(){
+ if(cloudRequested())throw new Error('This device already uses AARTHA Cloud. Switch to the local workspace and sign in as the Owner to move it.');
+ if(!sessionUser||!isOwnerRole(sessionUser.role))throw new Error('Sign in as the Owner to move this workspace to AARTHA Cloud.');
+}
+// Reads every company from the data folder. Users are matched by username across companies.
+async function readMoveSource(){
+ requireMoveAccess();
+ if(!dirHandle||!(await permission(dirHandle,false)))throw new Error('Reconnect your AARTHA computer data folder first.');
+ const list=companyRegistry.length?companyRegistry:[{id:activeCompanyId,name:state.company?.name,data_file:activeDataFileName}];
+ const companies=[],people=new Map();
+ for(const rec of [...list].sort((x,y)=>(y.id===activeCompanyId)-(x.id===activeCompanyId))){
+  const source=rec.id===activeCompanyId?structuredClone(state):await readWorkspaceFromFolder(dirHandle,rec.data_file);
+  const users=source.users||[];
+  for(const u of users){
+   const username=String(u.username||'').trim().toLowerCase();if(!username)continue;
+   let person=people.get(username);
+   if(!person){person={username,display_name:u.display_name||username,password_hash:u.password_hash,salt:u.salt,access:[]};people.set(username,person)}
+   person.access.push({company_id:rec.id,role:ACCESS_ROLES.find(x=>accessRoleKey(x)===accessRoleKey(u.role))||'Staff',active:u.active!==0,permission_overrides:u.permission_overrides||{}});
+  }
+  delete source.license;delete source.licence;source.users=[];
+  const json=JSON.stringify(source),bytes=new TextEncoder().encode(json).length;
+  const name=String(source.company?.name||rec.name||'Company').trim()||'Company';
+  if(bytes>CLOUD_COMPANY_LIMIT)throw new Error('"'+name+'" is too large for AARTHA Cloud ('+(bytes/1e6).toFixed(1)+' MB, limit 12 MB). Nothing was moved.');
+  companies.push({id:rec.id,name,data:source,json,records:tables.reduce((n,t)=>n+(t==='users'?0:(source[t]||[]).length),0)});
+ }
+ const owner=people.get(String(sessionUser.username).toLowerCase());
+ if(!owner)throw new Error('Your Owner login was not found in this workspace.');
+ people.delete(owner.username);
+ return {companies,owner,members:[...people.values()]};
+}
+async function cloudMovePlan(){
+ const {companies,owner,members}=await readMoveSource();
+ const guess=u=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.username)?u.username:'';
+ return {companies:companies.map(c=>({name:c.name,records:c.records})),owner:{username:owner.username,display_name:owner.display_name,email:guess(owner)||String(state.company?.email||'').trim()},members:members.map(m=>({username:m.username,display_name:m.display_name,roles:[...new Set(m.access.map(x=>x.role))],active:m.access.some(x=>x.active),email:guess(m)}))};
+}
+async function cloudMove(body){
+ requireMoveAccess();
+ const progress=text=>{try{window.dispatchEvent(new CustomEvent('aartha-cloud-move',{detail:text}))}catch(e){}};
+ const password=String(body?.password||''),email=String(body?.email||'').trim().toLowerCase();
+ if(!(await checkPassword(password,sessionUser)))throw new Error('Your current AARTHA password is incorrect.');
+ progress('Saving a backup on this computer…');
+ await createBackupFile();
+ const source=await readMoveSource();
+ const emails=body?.emails||{};
+ for(const m of source.members)m.email=String(emails[m.username]||'').trim().toLowerCase();
+ // The code works once. After an interrupted move, the same email and password continue it.
+ progress('Opening your Cloud workspace…');
+ let session;
+ try{session=await cloudHttp('/auth/login',{method:'POST',auth:false,body:{email,password}})}
+ catch(err){
+  if(err.status!==401)throw err;
+  session=await cloudHttp('/auth/setup',{method:'POST',auth:false,body:{code:String(body?.code||'').trim(),email,name:source.owner.display_name,password}});
+ }
+ cloudWriteConnection({token:session.token});
+ await cloudHttp('/move/start',{method:'POST',body:{emails:source.members.map(m=>m.email).filter(Boolean),company_ids:source.companies.map(c=>c.id)}});
+ const saved=(await cloudHttp('/workspace')).companies||[];
+ for(const [i,c] of source.companies.entries()){
+  progress('Uploading '+c.name+' ('+(i+1)+' of '+source.companies.length+')…');
+  await cloudHttp('/companies/'+encodeURIComponent(c.id),{method:'PUT',body:{name:c.name,data:c.data,migration:true,base_revision:Number(saved.find(x=>x.id===c.id)?.revision||0)}});
+  progress('Checking '+c.name+'…');
+  if(JSON.stringify((await cloudFetchCompany(c.id)).data)!==c.json)throw new Error('The Cloud copy of "'+c.name+'" does not match this computer. Nothing was switched; try again.');
+ }
+ progress('Adding your team…');
+ const done=await cloudHttp('/move/finish',{method:'POST',body:{company_ids:source.companies.map(c=>c.id),active_company_id:activeCompanyId,owner_username:source.owner.username,members:source.members}});
+ storageSetValue(CLOUD_MOVED_KEY,JSON.stringify({at:now(),email}));
+ return {ok:true,companies:done.companies,members:done.members};
+}
+// Opens Cloud without a page reload, which the desktop window blocks.
+async function enterMovedCloud(){
+ storageSetValue(CLOUD_MODE_KEY,'cloud');
+ try{sessionStorage.removeItem('aartha-session')}catch(e){}
+ resetCommitted();migrationDirty=false;await cloudLoadSession();announceChange();
+}
+async function cloudTeam(path,method,body){
+ requireAdminAccess();
+ if(path==='/api/access-control'){
+  const {members}=await cloudHttp('/members?company_id='+encodeURIComponent(activeCompanyId));
+  return {config:structuredClone(ensureAccessControl()),users:members,audit:(state.audit_logs||[]).slice().reverse()};
+ }
+ const id=path.split('/')[3],{reason,...input}=body||{};
+ const before=id?(await cloudHttp('/members?company_id='+encodeURIComponent(activeCompanyId))).members.find(m=>m.id===id):{};
+ const res=await cloudHttp('/members'+(id?'/'+id:''),{method,body:{...input,company_id:activeCompanyId}});
+ const pick=u=>({display_name:u?.display_name,username:u?.username,email:u?.email,role:u?.role,active:u?.active,permission_overrides:u?.permission_overrides||{}});
+ auditAccessChange(id?'USER_UPDATED':'USER_CREATED',id?pick(before):{},pick(id?res.member:{...input,active:1}),String(reason||''));
+ // The member is already saved; losing only the log entry must not look like a failure.
+ try{await persist()}catch(e){console.warn('AARTHA could not record the team change in the activity log:',e)}
+ return {ok:true,id:id||res.id};
 }
 function cloudStatusPayload(){
  return {setup_required:false,cloud_mode:true,cloud_authenticated:!!cloudModeActive,data_folder:cloudFolderLabel(),database_file:'AARTHA_CLOUD.json',license:cloudModeActive?cloudLicenseStatus():{state:'cloud-signed-out',label:'Not signed in to AARTHA Cloud',locked:true,source:'cloud'},storage_mode:'cloud',cloud:cloudPublicState()};
@@ -619,7 +696,7 @@ async function cloudDispatch(path,method='GET',body=null){
  if(path==='/api/cloud/setup'&&post)return {handled:true,result:await cloudSetup(body||{})};
  if((path==='/api/cloud/logout'||path==='/api/logout')&&post)return {handled:true,result:await cloudLogout()};
  if(path==='/api/cloud/refresh'&&post)return {handled:true,result:await cloudRefresh()};
- if(path==='/api/cloud/migrate-local'&&post)return {handled:true,result:await cloudUploadLocalCompany()};
+ if(cloudModeActive&&((path==='/api/access-control'&&get)||(path==='/api/users'&&post)||(/^\/api\/users\/[\w-]+$/.test(path)&&method==='PATCH')))return {handled:true,result:await cloudTeam(path,method,body)};
  if(path==='/api/complete-reset'&&post)throw new Error('Complete Reset is not available for AARTHA Cloud workspaces. Use Clear Data / Fresh Start instead.');
  if(path==='/api/backup-now'&&post){await persist();return {handled:true,result:{ok:true,file:cloudFolderLabel()}}};
  if(path==='/api/status'&&get)return {handled:true,result:cloudStatusPayload()};
@@ -714,7 +791,6 @@ async function load(){
   if(!metaMatches(existingMeta,state))await put('workspaceMeta',workspaceMetaFor(state)).catch(()=>{});
  }
  if(cloudRequested()){
-  localContext={state:structuredClone(state),companyRegistry:structuredClone(companyRegistry),activeCompanyId,activeDataFileName};
   const cloudBoot=await cloudInitialize();if(cloudBoot&&cloudBoot.error)console.warn('AARTHA Cloud could not open the cloud workspace:',cloudBoot.error);
  }else if(!loadedFromDisk&&cachedRaw!==null&&cachedRaw!==undefined&&!useLocalStorage&&!migrationDirty){
   markCommitted(cachedRaw,state);
@@ -1489,6 +1565,8 @@ async function dispatchApi(path,method='GET',body=null){
   if(!cloudModeActive||!cloudSession)throw new Error('Please sign in to your AARTHA Cloud workspace.');
   if((cloudSession.licenseState||'active')!=='active'&&method!=='GET')throw new Error('The Business Suite license is '+cloudSession.licenseState+'. Cloud data is read-only until the license is active again.');
  }
+ if(path==='/api/cloud/move-plan'&&method==='GET')return await cloudMovePlan();
+ if(path==='/api/cloud/move'&&method==='POST')return await cloudMove(body);
  const licenseStatus=await getLicenseStatus();
 if((licenseStatus.locked||LOCKED_LICENSE_STATES.includes(licenseStatus.state))&&method!=='GET'&&!['/api/license/activate','/api/license/request','/api/license/central/enroll','/api/license/central/sync','/api/login','/api/logout','/api/backup-now','/api/factory-reset/backup','/api/factory-reset','/api/change-data-folder','/api/restore','/api/complete-reset','/api/companies/switch'].includes(path))throw new Error('AARTHA license is '+String(licenseStatus.label||licenseStatus.state).toLowerCase()+'. The workspace is read-only. '+(licenseStatus.reason?licenseStatus.reason+' ':'Import a renewed valid license to resume changes. ')+'Your data is still available for viewing, backup and export.');
 if(method==='GET'&&path==='/api/license/status')return licenseStatus;
@@ -1759,5 +1837,5 @@ async function installDesktopUpdate(version){
  return window.desktop.updates.install(version,{name:activeDataFileName,hash:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')})
  })
 }
-window.AARTHA_DB={api,installDesktopUpdate,effectiveAccess,accessRoles:Object.freeze([...ACCESS_ROLES]),accessActions:Object.freeze([...ACCESS_ACTIONS]),backupDownload,backupBlob,parseBackupBytes,csvExport,createBackupFile,restoreFromBase64,chooseFolder,previewTallyFile,commitTallyImport,exportTallyMasters,exportTallyVouchers,ledgerTrialBalance,gstSummary,getState:()=>state,folderLabel,refresh:refreshFromStorage,clientId,investmentAccruedInterest,saveRecoverySnapshot,getRecoverySnapshots,restoreRecoverySnapshot,writeAutomaticBackupToFolder,createLicenseRequest,isCloudMode:cloudRequested,isCloudActive:()=>cloudModeActive,cloudStatus:cloudPublicState,cloudLogin,cloudSetup,cloudLogout,cloudRefresh,cloudMigrateLocal:cloudUploadLocalCompany,useCloudMode,useLocalMode,cloudOrigin:cloudOriginLabel,cloudCompanies:cloudCompanyMeta};
+window.AARTHA_DB={api,installDesktopUpdate,effectiveAccess,accessRoles:Object.freeze([...ACCESS_ROLES]),accessActions:Object.freeze([...ACCESS_ACTIONS]),backupDownload,backupBlob,parseBackupBytes,csvExport,createBackupFile,restoreFromBase64,chooseFolder,previewTallyFile,commitTallyImport,exportTallyMasters,exportTallyVouchers,ledgerTrialBalance,gstSummary,getState:()=>state,folderLabel,refresh:refreshFromStorage,clientId,investmentAccruedInterest,saveRecoverySnapshot,getRecoverySnapshots,restoreRecoverySnapshot,writeAutomaticBackupToFolder,createLicenseRequest,isCloudMode:cloudRequested,movedToCloud,enterMovedCloud,isCloudActive:()=>cloudModeActive,cloudStatus:cloudPublicState,cloudLogin,cloudSetup,cloudLogout,cloudRefresh,useCloudMode,useLocalMode,cloudOrigin:cloudOriginLabel,cloudCompanies:cloudCompanyMeta};
 })();

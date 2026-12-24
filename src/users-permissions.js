@@ -175,7 +175,7 @@
       const n = modules.filter((m) => can(cfg, u, m.key)).length;
       const protectedRole =
         lower(u.role) === "owner" || (lower(u.role) === "admin" && !owner());
-      return `<tr><td><div class="member-id" data-initials="${esc(initials(u.display_name || u.username))}"><strong>${esc(u.display_name || u.username)}</strong><small>@${esc(u.username)}</small></div></td><td>${esc(u.role)}</td><td data-sort-value="${n}"><meter min="0" max="${modules.length}" value="${n}"></meter>${n} / ${modules.length}</td><td><span class="pill ${u.active ? "paid" : ""}">${u.active ? "Active" : "Inactive"}</span></td><td>${protectedRole ? '<span class="muted">Protected</span>' : `<button class="link-button" data-member="${Number(u.id)}">Manage ›</button>`}</td></tr>`;
+      return `<tr><td><div class="member-id" data-initials="${esc(initials(u.display_name || u.username))}"><strong>${esc(u.display_name || u.username)}</strong><small>@${esc(u.username)}${S.boot.cloud ? " · " + esc(u.email || "No email, cannot sign in") : ""}</small></div></td><td>${esc(u.role)}</td><td data-sort-value="${n}"><meter min="0" max="${modules.length}" value="${n}"></meter>${n} / ${modules.length}</td><td><span class="pill ${u.active ? "paid" : ""}">${u.active ? "Active" : "Inactive"}</span></td><td>${protectedRole ? '<span class="muted">Protected</span>' : `<button class="link-button" data-member="${esc(u.id)}">Manage ›</button>`}</td></tr>`;
     });
     return Registers.list(
       "Team members",
@@ -404,6 +404,7 @@
  <div class="form-grid">
  ${field("Display name", "display_name", "text", u?.display_name || "", 'required maxlength="100" autocomplete="off"')}
  ${field("Username", "username", "text", u?.username || "", 'required minlength="3" autocomplete="off"')}
+ ${S.boot.cloud ? field("Email (used to sign in)", "email", "email", u?.email || "", `${u && !u.email ? "" : "required"} autocomplete="off"`) : ""}
  ${selectField(
    "Role",
    "role",
@@ -494,6 +495,7 @@
           "Enter a name and a username of at least 3 characters.",
           true,
         );
+      if (S.boot.cloud && input.email.trim()) payload.email = input.email.trim().toLowerCase();
       if (input.password) payload.password = input.password;
       if (u)
         Object.assign(payload, {
@@ -518,10 +520,11 @@
         for (const [key, label] of Object.entries({
           display_name: "Name",
           username: "Username",
+          email: "Email",
           role: "Role",
         })) {
-          if (u[key] !== payload[key])
-            changes.push(`${label} · ${u[key]} → ${payload[key]}`);
+          if (payload[key] !== undefined && u[key] !== payload[key])
+            changes.push(`${label} · ${u[key] || "none"} → ${payload[key]}`);
         }
         if (!!u.active !== payload.active)
           changes.push(
@@ -565,7 +568,7 @@
     if (!b || !inAccess() || !session || session.saving) return;
     if (b.hasAttribute("data-member")) {
       const u = session.users.find(
-        (x) => Number(x.id) === Number(b.dataset.member),
+        (x) => String(x.id) === b.dataset.member,
       );
       if (u) memberDrawer(u);
       return;

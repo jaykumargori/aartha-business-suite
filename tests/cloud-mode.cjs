@@ -357,48 +357,19 @@ async function run() {
     assert.equal(resetBoot.data.customers.length, 0, "reset cleared business records");
     assert.equal(resetBoot.company.name, "Cloud Co", "reset kept company identity");
     await assert.rejects(() => db.api("/api/complete-reset", "POST", {}), /not available/i);
-    await assert.rejects(() => db.api("/api/cloud/migrate-local", "POST", {}), /already has a company/i);
+    await assert.rejects(() => db.api("/api/cloud/move", "POST", {}), /already uses AARTHA Cloud/i);
 
 
     await db.api("/api/cloud/logout", "POST", {});
   }
 
-  // 3. Local-to-cloud migration uploads the local snapshot without changing local storage.
+  // 3. Moving needs the local Owner. The full move is tested with the real Worker in aartha-cloud.
   {
     const server = makeServer();
-    server.workspace.name = "Migration Client";
-    server.seedSession("tok_seed");
-    const localWorkspace = {
-      schema: "aartha-browser-db",
-      version: 2,
-      revision: 4,
-      updated_at: now(),
-      company: { id: 1, name: "Local Co", gstin: "", phone: "", email: "", address: "", state: "Delhi", currency: "INR" },
-      users: [{ id: 1, username: "admin", password_hash: "hash", salt: "salt", role: "Owner", display_name: "Local Owner", active: 1 }],
-      customers: [{ id: 1, name: "Local Customer" }],
-    };
-    const { db, localStore, idbStore } = await createContext({ server, mode: "cloud", token: "tok_seed", localWorkspace, localSession: 1 });
-    const before = await db.api("/api/bootstrap");
-    assert.equal(before.cloud.account.email, "cloud@test.com");
-    assert.equal(before.companies.length, 1);
-    assert.equal(server.companies.size, 0);
-    const migrated = await db.api("/api/cloud/migrate-local", "POST", {});
-    assert.equal(migrated.ok, true);
-    assert.equal(migrated.company_name, "Local Co");
-    const after = await db.api("/api/bootstrap");
-    assert.equal(after.company.name, "Local Co");
-    assert.equal(after.data.customers.some((c) => c.name === "Local Customer"), true);
-    assert.equal(after.companies[0].name, "Local Co");
-    assert.equal(server.companies.size, 1);
-    assert.equal(after.data.users.length, 0, "uploaded cloud snapshot excludes local logins");
-    const uploaded = server.companies.get(migrated.company_id);
-    assert.equal(uploaded.data.users.length, 0, "stored cloud snapshot has no local password hashes");
-    assert.equal(uploaded.data.customers.some((c) => c.name === "Local Customer"), true);
-    await assert.rejects(() => db.api("/api/cloud/migrate-local", "POST", {}), /already has a company/i);
-    assert.equal(idbStore.get("workspace").company.name, "Local Co", "local IndexedDB workspace left intact");
-    assert.equal(idbStore.get("workspace").revision, 4, "local workspace revision unchanged");
-    assert.equal(localStore.get("aartha:storage-mode"), "cloud");
-    assert.equal(JSON.parse(localStore.get("aartha:cloud-connection")).token, "tok_seed");
+    const { db } = await createContext({ server, mode: "local" });
+    await assert.rejects(() => db.api("/api/cloud/move-plan"), /Sign in as the Owner/);
+    await assert.rejects(() => db.api("/api/cloud/move", "POST", {}), /Sign in as the Owner/);
+    assert.equal(server.calls.length, 0, "nothing sent before the Owner signs in");
   }
 
   // 4. Expired session on boot clears the token and reports signed out.
