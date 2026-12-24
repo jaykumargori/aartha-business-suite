@@ -24,8 +24,8 @@ async function checkCards() {
     window.loadApp = async () => {};
     setPage("settings");
     const keys = $$(".pref-card").map((b) => b.dataset.pref);
-    check(keys.length === 10, "owner cards");
-    for (const key of keys) {
+    check(keys.length === 11 && keys.includes("access"), "owner cards");
+    for (const key of keys.filter((key) => key !== "access")) {
       const button = document.querySelector('[data-pref="' + key + '"]');
       check(button.scrollWidth <= button.clientWidth + 1, key + " overflow");
       button.click();

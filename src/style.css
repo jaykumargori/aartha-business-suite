@@ -389,6 +389,12 @@
 @media(max-width:980px){.access-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.access-user-create .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.access-summary{align-items:flex-start;padding:16px}.access-summary-count{min-width:82px}.access-panel{padding:15px}.access-panel-head{flex-direction:column}.access-inline-actions{width:100%}.access-module-grid{grid-template-columns:1fr}.access-user-create .form-grid{grid-template-columns:1fr}.access-role-select{width:100%;max-width:none}.access-user-editor{padding:11px}}
 
+/* Keep dashboard cards and header controls inside narrow viewports. */
+@media(max-width:520px){.dash-grid,.bottom-grid,.section-grid,.dash-grid>* ,.bottom-grid>* ,.section-grid>*{min-width:0}.topbar-right{min-width:0;max-width:100%}.global-search-wrap{min-width:0;max-width:100%}.topbar{min-width:0}.chart-bars{min-width:0;gap:3px}.chart-bar-wrap{min-width:0}}
+
+@media(max-width:1100px){.dash-grid,.bottom-grid,.section-grid,.dash-grid>*,.bottom-grid>*,.section-grid>*{min-width:0}.chart-bars,.chart-bar-wrap{min-width:0}}
+@media(min-width:761px) and (max-width:1100px){.topbar{height:auto;min-height:65px;flex-wrap:wrap;gap:8px;padding-top:10px;padding-bottom:10px}.topbar-right{min-width:0;max-width:100%;flex-wrap:wrap}.global-search-wrap{min-width:150px}}
+
 /* Central license lock banner shown above page content. */
 .license-lock-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:#fff4f2;border:1px solid #f3d9d4;color:#8f4034;padding:11px 14px;border-radius:10px;font-size:12px;line-height:1.5;margin-bottom:15px}
 .license-lock-banner b{font-size:12.5px;color:#8a2f21}
