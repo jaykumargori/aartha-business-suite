@@ -175,12 +175,14 @@ module.exports = function runUI(name, test, setup) {
           sleep(2000),
         ]);
       }
-      fs.rmSync(dir, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      });
+      try {
+        fs.rmSync(dir, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 100,
+        });
+      } catch {}
     }
   })().catch((error) => {
     console.error(error.stack || error);
