@@ -40,7 +40,7 @@ function launchChrome(chromePath, dir) {
   return { child, endpoint };
 }
 
-module.exports = function runUI(name, test, setup) {
+module.exports = function runUI(name, test, setup, phoneWidths) {
   (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aartha-ui-"));
     let chrome = null,
@@ -109,7 +109,7 @@ module.exports = function runUI(name, test, setup) {
       const url = require("node:url").pathToFileURL(
         path.join(temp, "index.html"),
       ).href;
-      for (const w of [1440, 960, 500]) {
+      for (const w of phoneWidths || [1440, 960, 500]) {
         const { targetId } = await send("Target.createTarget", {
           url: "about:blank",
         });
@@ -120,9 +120,11 @@ module.exports = function runUI(name, test, setup) {
           });
           await send(
             "Emulation.setDeviceMetricsOverride",
-            { width: w, height: 900, deviceScaleFactor: 1, mobile: false },
+            { width: w, height: 900, deviceScaleFactor: 1, mobile: !!phoneWidths },
             sessionId,
           );
+          if (phoneWidths)
+            await send("Emulation.setTouchEmulationEnabled", { enabled: true }, sessionId);
           await send("Page.navigate", { url }, sessionId);
           const deadline = Date.now() + 20000;
           let result = "";
