@@ -11,13 +11,15 @@
     click: 'onclick',
     input: 'oninput',
     change: 'onchange',
-    submit: 'onsubmit'
+    submit: 'onsubmit',
+    keydown: 'onkeydown'
   };
   const DATA_ATTRS = {
     click: 'data-aartha-click',
     input: 'data-aartha-input',
     change: 'data-aartha-change',
-    submit: 'data-aartha-submit'
+    submit: 'data-aartha-submit',
+    keydown: 'data-aartha-keydown'
   };
 
   function captureElement(el) {
@@ -34,7 +36,7 @@
   function scanTree(root) {
     if (!(root instanceof Element || root instanceof Document)) return;
     if (root instanceof Element) captureElement(root);
-    root.querySelectorAll?.('[onclick],[oninput],[onchange],[onsubmit]').forEach(captureElement);
+    root.querySelectorAll?.('[onclick],[oninput],[onchange],[onsubmit],[onkeydown]').forEach(captureElement);
   }
 
   function splitTopLevel(source, delimiter) {
@@ -57,9 +59,10 @@
     return result.filter(Boolean);
   }
 
-  function parseArgument(token, element) {
+  function parseArgument(token, element, event) {
     const value = token.trim();
     if (value === 'this') return element;
+    if (value === 'event') return event;
     if (value === 'this.value') return element.value;
     if (value === 'this.checked') return !!element.checked;
     if (value === 'this.textContent') return element.textContent;
@@ -79,7 +82,7 @@
     throw new Error('Unsupported AARTHA event argument: ' + value);
   }
 
-  function runStatement(statement, element) {
+  function runStatement(statement, element, event) {
     const s = statement.trim().replace(/^return\s+/, '').trim();
     if (!s) return;
 
@@ -99,7 +102,7 @@
     const fn = window[functionName];
     if (typeof fn !== 'function') throw new Error('AARTHA action is not available: ' + functionName);
     const rawArgs = match[2].trim();
-    const args = rawArgs ? splitTopLevel(rawArgs, ',').map(x => parseArgument(x, element)) : [];
+    const args = rawArgs ? splitTopLevel(rawArgs, ',').map(x => parseArgument(x, element, event)) : [];
     fn(...args);
   }
 
@@ -113,7 +116,7 @@
     if (!code) return;
     if (type === 'submit') event.preventDefault();
     try {
-      for (const statement of splitTopLevel(code, ';')) runStatement(statement, element);
+      for (const statement of splitTopLevel(code, ';')) runStatement(statement, element, event);
     } catch (error) {
       console.error('AARTHA action failed:', error, code);
       if (typeof window.toast === 'function') window.toast(error.message || 'Action failed.', true);
@@ -141,5 +144,6 @@
   document.addEventListener('input', event => dispatch('input', event), false);
   document.addEventListener('change', event => dispatch('change', event), false);
   document.addEventListener('submit', event => dispatch('submit', event), false);
+  document.addEventListener('keydown', event => dispatch('keydown', event), false);
   window.AARTHA_EXTENSION_BUILD = window.AARTHA_RELEASE.version;
 })();

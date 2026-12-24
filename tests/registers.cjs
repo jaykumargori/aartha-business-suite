@@ -82,6 +82,7 @@ require("./browser-ui.cjs")("registers", async function () {
         bill_type,
         invoice_no: "SI-0008" + i,
         bill_no: "PB-0008" + i,
+        bill_date: "2026-01-0" + (i + 1),
         total: i + 1,
         status: i === 2 ? "Cancelled" : "Open",
         balance: i === 0 ? 1 : 0,
@@ -133,6 +134,23 @@ require("./browser-ui.cjs")("registers", async function () {
         "anchored menu",
       );
       popup.hidePopover();
+      click('[data-tab="0"]');
+      check($("[data-date-from]") && $("[data-date-to]"), "date filters");
+      change("[data-date-from]", "2026-01-02");
+      check($$(".registers tbody tr").length === 2, "date from filter");
+      check(
+        $$(".bill-summary b")[1].textContent.includes("2.00"),
+        "date summary refreshes",
+      );
+      change("[data-date-to]", "2026-01-02");
+      check($$(".registers tbody tr").length === 1, "date to filter");
+      click("[data-clear]");
+      check(
+        $$(".registers tbody tr").length === 3 &&
+          $("[data-date-from]").value === "" &&
+          $("[data-date-to]").value === "",
+        "clear date filters",
+      );
       click('[data-tab="2"]');
       openTransaction(p === "sales" ? "sale" : "purchase");
       check($("#billType").value === "Non-GST", "new bill uses selected tab");
@@ -328,6 +346,91 @@ require("./browser-ui.cjs")("registers", async function () {
     check(
       $("dialog .reg-tabs").textContent.includes("Changes"),
       "audit history",
+    );
+    data.employees = [
+      { id: 5, name: "Asha", role: "Staff", phone: "9000000000", salary: 0 },
+    ];
+    data.attendance = [
+      {
+        id: 9,
+        employee_id: 5,
+        attendance_date: "2026-02-01",
+        status: "Present",
+        check_in: "09:00",
+        check_out: "17:00",
+        notes: "Old note",
+      },
+    ];
+    show("attendance");
+    click('[data-tab="1"]');
+    const editAttendance = $(".registers tbody .btn");
+    check(editAttendance && editAttendance.textContent === "Edit", "edit attendance");
+    editAttendance.click();
+    await Promise.resolve();
+    check(
+      $("#drawerTitle").textContent.includes("Edit attendance") &&
+        $("[name=status]").value === "Present" &&
+        $("[name=date]").value === "2026-02-01" &&
+        $("[name=notes]").value === "Old note",
+      "attendance prefilled",
+    );
+    let attendanceSaved;
+    window.api = async (url, method, payload) => {
+      attendanceSaved = { url, method, data: payload };
+      return { ok: true };
+    };
+    window.loadApp = async () => {};
+    $("[name=status]").value = "Half Day";
+    $("[name=notes]").value = "Updated note";
+    await submitSimple("attendance");
+    check(
+      attendanceSaved?.url === "/api/attendance/9" &&
+        attendanceSaved.method === "PATCH" &&
+        attendanceSaved.data.status === "Half Day" &&
+        attendanceSaved.data.notes === "Updated note" &&
+        attendanceSaved.data.original_date === "2026-02-01",
+      "attendance edit saved",
+    );
+    data.service_jobs = [
+      {
+        id: 7,
+        job_no: "JOB-00007",
+        job_date: "2026-02-01",
+        customer_id: 1,
+        customer_name: "Example",
+        customer_phone: "9999999999",
+        device: "Laptop",
+        brand_model: "Model X",
+        complaint: "No power",
+        status: "Received",
+        estimate: 1000,
+        received: 100,
+      },
+    ];
+    updateJob(7);
+    check(
+      $("#drawerTitle").textContent.includes("JOB-00007") &&
+        $("[name=customer_name]").value === "Example" &&
+        $("[name=device]").value === "Laptop" &&
+        $("[name=brand_model]").value === "Model X" &&
+        $("[name=complaint]").value === "No power" &&
+        $("[name=estimate]").value === "1000",
+      "job edit prefilled",
+    );
+    let jobSaved;
+    window.api = async (url, method, payload) => {
+      jobSaved = { url, method, data: payload };
+      return { ok: true };
+    };
+    $("[name=device]").value = "Desktop";
+    $("[name=complaint]").value = "Updated complaint";
+    await submitJobUpdate(7);
+    check(
+      jobSaved?.url === "/api/service-jobs/7" &&
+        jobSaved.method === "PATCH" &&
+        jobSaved.data.device === "Desktop" &&
+        jobSaved.data.complaint === "Updated complaint",
+      "job edit saved",
     );
     document.body.textContent = "PASS registers " + innerWidth;
   } catch (e) {

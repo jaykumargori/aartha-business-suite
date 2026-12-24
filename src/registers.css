@@ -82,6 +82,25 @@
 .reg-tools select {
   max-width: min(100%, 230px);
 }
+.reg-tools input[type="date"] {
+  background: #fff;
+  border: 1px solid #d9e3ef;
+  color: #354a64;
+  border-radius: 8px;
+  font-size: 11px;
+  padding: 6px 8px;
+  height: 35px;
+  max-width: 100%;
+  min-width: 0;
+}
+.reg-tools .reg-date {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #60738c;
+  font-size: 11px;
+  white-space: nowrap;
+}
 .reg-actions {
   margin-left: auto;
 }

@@ -1584,11 +1584,72 @@ if(method==='GET'&&path==='/api/tally/export/vouchers')return exportTallyVoucher
 const partRoute=path.match(/^\/api\/service-jobs\/(\d+)\/parts$/);if(method==='POST'&&partRoute){const r=consumeServicePart(Number(partRoute[1]),body||{});await persist();return r}
 const map={'/api/quotations':'quotations','/api/expenses':'expenses','/api/investments':'investments','/api/employees':'employees','/api/attendance':'attendance','/api/tasks':'tasks','/api/policies':'policies','/api/service-jobs':'service_jobs'};if(method==='POST'&&map[path]){const r=createSimple(map[path],body);await persist();return r}
 if(method==='POST'&&path==='/api/import-csv'){const decoded=decodeURIComponent(escape(atob(body.file_base64||''))),lines=decoded.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean),head=parseCSVLine(lines.shift()||''),errors=[];let imported=0;lines.forEach((l,i)=>{try{const vals=parseCSVLine(l),d={};head.forEach((h,j)=>d[h]=vals[j]||'');addMaster(body.kind,d);imported++}catch(e){errors.push(`Row ${i+2}: ${e.message}`)}});await persist();return {ok:true,imported,errors}}
+if(method==='PATCH'&&/^\/api\/attendance\/\d+$/.test(path)){
+ const m=path.match(/^\/api\/attendance\/(\d+)$/),id=Number(m[1]);
+ const originalEmp=Number(body.original_employee_id||0),originalDate=String(body.original_date||'');
+ let r=id>0?row('attendance',id):null;
+ if(!r&&originalEmp&&originalDate)r=state.attendance.find(x=>Number(x.employee_id)===originalEmp&&String(x.attendance_date||'')===originalDate)||null;
+ if(!r)throw new Error('Attendance entry not found. Refresh the page and try again.');
+ const eid=Number(body.employee_id||r.employee_id||0);const employee=row('employees',eid);
+ if(!eid||!employee)throw new Error('Select a valid employee.');
+ const date=String(body.date||r.attendance_date||'').trim();
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('Select a valid attendance date.');
+ const duplicate=state.attendance.find(x=>x!==r&&Number(x.employee_id)===eid&&String(x.attendance_date||'')===date);
+ if(duplicate)throw new Error('Attendance for this employee and date already exists. Edit that existing entry instead.');
+ r.employee_id=eid;r.attendance_date=date;r.status=body.status||r.status||'Present';r.check_in=body.check_in||'';r.check_out=body.check_out||'';r.notes=body.notes||'';r.updated_at=now();
+ await persist();return {ok:true};
+}
 if(method==='PATCH'){const m=path.match(/^\/api\/(tasks|service-jobs|policies)\/(\d+)$/);if(m){const t={tasks:'tasks','service-jobs':'service_jobs',policies:'policies'}[m[1]],r=row(t,Number(m[2]));if(!r)throw new Error('Record not found.');if(m[1]==='service-jobs'){
  const beforeStatus=r.status||'Received';
  if(body.expected_status!==undefined&&beforeStatus!==body.expected_status)throw Error('Job status changed. Refresh and try again.');
+ let customer=null,customerWasCreated=false,customerName='',customerPhone='';
+ const hasCustomer=body.customer_name!==undefined||body.customer_phone!==undefined;
+ if(hasCustomer){
+  customerName=String(body.customer_name??r.customer_name??'').trim();customerPhone=String(body.customer_phone??r.customer_phone??'').trim();
+  const phoneDigits=customerPhone.replace(/\D/g,''),normalizedPhone=phoneDigits.length===12&&phoneDigits.startsWith('91')?phoneDigits.slice(2):phoneDigits;
+  if(!customerName)throw new Error('Enter the customer name for this job card.');
+  if(normalizedPhone.length<10||normalizedPhone.length>15)throw new Error('Enter a valid customer number / mobile (10–15 digits).');
+  customer=row('customers',Number(r.customer_id||0))||null;
+  if(!customer){
+   const matches=state.customers.filter(c=>{const digits=String(c.phone||'').replace(/\D/g,'');const normalized=digits.length===12&&digits.startsWith('91')?digits.slice(2):digits;return normalized&&normalized===normalizedPhone;});
+   if(matches.length>1)throw new Error('More than one customer has this number. Select the correct existing customer before saving the job.');
+   if(matches.length===1)customer=matches[0];
+   else customerWasCreated=true;
+  }
+  const other=state.customers.find(c=>c!==customer&&String(c.phone||'').replace(/\D/g,'')===phoneDigits&&phoneDigits);
+  if(other&&String(other.name||'').trim().toLowerCase()!==customerName.toLowerCase())throw new Error(`This number is already saved for “${other.name}”. Use a different number or update that customer record.`);
+ }
+ const nextDate=body.job_date!==undefined?String(body.job_date||'').trim():r.job_date||today();
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(nextDate))throw new Error('Select a valid job date.');
+ const nextDevice=body.device!==undefined?String(body.device||'').trim():r.device||'';
+ if(body.device!==undefined&&!nextDevice)throw new Error('Enter the device for this job card.');
+ const nextComplaint=body.complaint!==undefined?String(body.complaint||'').trim():r.complaint||'';
+ if(body.complaint!==undefined&&!nextComplaint)throw new Error('Enter the customer complaint / fault description.');
+ if(hasCustomer){
+  if(customerWasCreated){
+   const customerId=push('customers',{name:customerName,phone:customerPhone,email:String(body.customer_email||r.customer_email||'').trim(),gstin:String(body.customer_gstin||r.customer_gstin||'').trim().toUpperCase(),state:String(body.customer_state||r.customer_state||'').trim(),address:String(body.customer_address||r.customer_address||'').trim(),opening_balance:0,opening_side:'Dr',contact_person:'',pan:'',created_at:now(),source:'Service Centre Job Card'});
+   customer=row('customers',customerId);
+  }else{
+   customer.name=customerName;customer.phone=customerPhone;
+   if(body.customer_email!==undefined)customer.email=String(body.customer_email||'').trim();
+   if(body.customer_gstin!==undefined)customer.gstin=String(body.customer_gstin||'').trim().toUpperCase();
+   if(body.customer_state!==undefined)customer.state=String(body.customer_state||'').trim();
+   if(body.customer_address!==undefined)customer.address=String(body.customer_address||'').trim();
+  }
+  r.customer_id=customer.id;r.customer_name=customer.name;r.customer_phone=customer.phone||customerPhone;r.customer_email=customer.email||'';r.customer_gstin=customer.gstin||'';r.customer_state=customer.state||'';r.customer_address=customer.address||'';
+ }
  Object.assign(r,{status:body.status||r.status||'In Progress',approval_status:body.approval_status??r.approval_status??'Pending',priority:body.priority??r.priority??'Normal',diagnosis:body.diagnosis??r.diagnosis??'',work_performed:body.work_performed??r.work_performed??'',parts_used:body.parts_used??r.parts_used??'',final_amount:money(body.final_amount??r.final_amount),technician:body.technician??r.technician??'',expected_delivery:body.expected_delivery??r.expected_delivery??'',expected_delivery_time:body.expected_delivery_time??r.expected_delivery_time??'',processor:body.processor??r.processor??'',ram:body.ram??r.ram??'',storage:body.storage??r.storage??'',graphics:body.graphics??r.graphics??'',operating_system:body.operating_system??r.operating_system??'',notes:body.notes??r.notes??'',updated_at:now()});
- const changes=[];if(beforeStatus!==r.status)changes.push(`Status changed from ${beforeStatus} to ${r.status}.`);if(body.approval_status&&body.approval_status!==r._last_approval_status)changes.push(`Customer approval: ${body.approval_status}.`);if(body.diagnosis!==undefined)changes.push('Diagnosis / assessment updated.');if(body.work_performed!==undefined)changes.push('Work performed updated.');if(body.parts_used!==undefined)changes.push('Parts / materials notes updated.');if(body.technician!==undefined)changes.push(`Technician assigned: ${body.technician||'Unassigned'}.`);if(body.final_amount!==undefined)changes.push(`Final estimate / charge updated to ${money(body.final_amount)}.`);
+ if(body.job_date!==undefined)r.job_date=nextDate;
+ if(body.job_type!==undefined)r.job_type=String(body.job_type||r.job_type||'Repair');
+ if(body.device!==undefined)r.device=nextDevice;
+ if(body.brand_model!==undefined)r.brand_model=String(body.brand_model||'');
+ if(body.serial_no!==undefined)r.serial_no=String(body.serial_no||'');
+ if(body.device_condition!==undefined)r.device_condition=String(body.device_condition||'');
+ if(body.accessories_received!==undefined)r.accessories_received=String(body.accessories_received||'');
+ if(body.complaint!==undefined)r.complaint=nextComplaint;
+ if(body.estimate!==undefined)r.estimate=money(body.estimate);
+ if(body.received!==undefined)r.received=money(body.received);
+ const changes=[];if(beforeStatus!==r.status)changes.push(`Status changed from ${beforeStatus} to ${r.status}.`);if(body.approval_status&&body.approval_status!==r._last_approval_status)changes.push(`Customer approval: ${body.approval_status}.`);if(body.diagnosis!==undefined)changes.push('Diagnosis / assessment updated.');if(body.work_performed!==undefined)changes.push('Work performed updated.');if(body.parts_used!==undefined)changes.push('Parts / materials notes updated.');if(body.technician!==undefined)changes.push(`Technician assigned: ${body.technician||'Unassigned'}.`);if(body.final_amount!==undefined)changes.push(`Final estimate / charge updated to ${money(body.final_amount)}.`);if(hasCustomer)changes.push('Customer details updated.');if(body.job_date!==undefined||body.job_type!==undefined||body.device!==undefined||body.brand_model!==undefined||body.serial_no!==undefined||body.device_condition!==undefined||body.accessories_received!==undefined||body.complaint!==undefined)changes.push('Job card / device details updated.');if(body.estimate!==undefined||body.received!==undefined)changes.push('Estimate / advance updated.');
  r._last_approval_status=r.approval_status;
  if(changes.length)push('service_job_events',{job_id:r.id,event_type:beforeStatus!==r.status?'Status Update':'Job Update',status:r.status,details:changes.join(' '),created_by:sessionUser?.display_name||sessionUser?.username||'User',event_at:now()});
  }else Object.assign(r,m[1]==='tasks'?{status:body.status||'Open'}:{status:body.status||'Active'});await persist();return {ok:true}}}

@@ -155,7 +155,11 @@ const Registers = (() => {
         hidden: new Set(),
         query: "",
         filter: "",
+        fromDate: "",
+        toDate: "",
       });
+      if (s.fromDate === undefined) s.fromDate = "";
+      if (s.toDate === undefined) s.toDate = "";
       const titles = lists
         .map(
           (item, k) =>
@@ -181,6 +185,20 @@ const Registers = (() => {
         collator.compare,
       );
       if (!options.includes(s.filter)) s.filter = "";
+      const dateIndex = headers.findIndex((h) => /^Date$/i.test(h));
+      const day = (value) => {
+        const text = String(value ?? "").trim();
+        if (!text || text === "—") return "";
+        if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+        const parsed = Date.parse(text);
+        return Number.isNaN(parsed)
+          ? ""
+          : new Date(parsed).toISOString().slice(0, 10);
+      };
+      const dateFilter =
+        dateIndex >= 0
+          ? `<label class="reg-date">From <input type="date" data-date-from aria-label="Register date from" value="${esc(s.fromDate)}"></label><label class="reg-date">To <input type="date" data-date-to aria-label="Register date to" value="${esc(s.toDate)}"></label>`
+          : "";
       const fields = headers
         .map((h, j) =>
           action(h)
@@ -188,10 +206,11 @@ const Registers = (() => {
             : `<label><input type="checkbox" data-field="${j}" ${j === 0 ? "disabled" : ""} ${s.hidden.has(j) ? "" : "checked"}> ${esc(h)}</label>`,
         )
         .join("");
-      content.innerHTML = `${list.summary || ""}
+      content.innerHTML = `${list.summary || (list.summaryFor ? '<div class="reg-summary"></div>' : "")}
     <div class="reg-tools">
     <input type="search" aria-label="Search ${esc(title)}" placeholder="Search all columns" value="${esc(s.query)}">
     <select aria-label="Filter by ${esc(list.filter)}"><option value="">All · ${esc(list.filter)}</option>${options.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>
+    ${dateFilter}
     <button class="btn sm" data-clear>Clear filters</button>
     <div class="reg-actions">${actions}<details><summary class="btn">Columns ⌄</summary><div class="reg-fields">${fields}</div></details>
     ${canExport() ? '<button class="btn" data-export title="Export all matching rows and data columns">Export CSV ↓</button>' : ""}</div></div>
@@ -199,6 +218,8 @@ const Registers = (() => {
     <div class="reg-pager"><span role="status"></span><label>Rows <select aria-label="Rows per page">${[5, 10, 25, 50, 100].map((n) => `<option>${n}</option>`).join("")}</select></label><div></div></div>`;
       const search = find("input[type=search]"),
         filter = find(".reg-tools select"),
+        fromInput = find("[data-date-from]"),
+        toInput = find("[data-date-to]"),
         size = find(".reg-pager select"),
         wrap = find(".table-wrap"),
         pager = find(".reg-pager div"),
@@ -208,12 +229,24 @@ const Registers = (() => {
       let results;
       function refresh(reset = true) {
         if (reset) s.page = 1;
-        const query = s.query.trim().toLowerCase();
-        results = data.filter(
-          (r) =>
-            (!s.filter || r.facet === s.filter) &&
-            (!query || r.search.includes(query)),
-        );
+        const query = s.query.trim().toLowerCase(),
+          from = s.fromDate || "",
+          to = s.toDate || "";
+        results = data.filter((r) => {
+          if (s.filter && r.facet !== s.filter) return false;
+          if (query && !r.search.includes(query)) return false;
+          if (from || to) {
+            const date = day(r.values[dateIndex]);
+            if (!date) return false;
+            if (from && date < from) return false;
+            if (to && date > to) return false;
+          }
+          return true;
+        });
+        if (list.summaryFor) {
+          const host = find(".reg-summary");
+          if (host) host.innerHTML = list.summaryFor(results);
+        }
         const j = s.sort;
         if (j >= 0) {
           for (const r of results) r.key = key(r.sortValues[j], headers[j]);
@@ -228,7 +261,12 @@ const Registers = (() => {
             );
           });
         }
-        find("[data-clear]").hidden = !(s.query || s.filter);
+        find("[data-clear]").hidden = !(
+          s.query ||
+          s.filter ||
+          s.fromDate ||
+          s.toDate
+        );
         if (download) download.disabled = !results.length;
         draw();
       }
@@ -308,6 +346,22 @@ const Registers = (() => {
         s.filter = filter.value;
         refresh();
       };
+      if (fromInput)
+        fromInput.onchange = () => {
+          s.fromDate = fromInput.value;
+          if (s.fromDate && s.toDate && s.fromDate > s.toDate) {
+            s.toDate = toInput.value = s.fromDate;
+          }
+          refresh();
+        };
+      if (toInput)
+        toInput.onchange = () => {
+          s.toDate = toInput.value;
+          if (s.fromDate && s.toDate && s.toDate < s.fromDate) {
+            s.fromDate = fromInput.value = s.toDate;
+          }
+          refresh();
+        };
       size.onchange = () => {
         s.size = Number(size.value);
         s.page = 1;
@@ -315,6 +369,9 @@ const Registers = (() => {
       };
       find("[data-clear]").onclick = () => {
         s.query = search.value = s.filter = filter.value = "";
+        s.fromDate = s.toDate = "";
+        if (fromInput) fromInput.value = "";
+        if (toInput) toInput.value = "";
         refresh();
         search.focus();
       };

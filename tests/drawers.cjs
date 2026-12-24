@@ -192,7 +192,13 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
     const backdrop = $("#modalBackdrop");
     backdrop.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     backdrop.click();
+    check(
+      $("#modalBackdrop") && $$(".drawer-choice").length === 2,
+      "backdrop keeps bill/choices open",
+    );
+    $(".modal-close").click();
     await finishExit();
+    check(!$("#modalBackdrop"), "close button closes choices");
     drawerChoices(
       "Sample",
       "Choose",
@@ -224,6 +230,30 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
     for (const kind of ["sale", "purchase"]) {
       openTransaction(kind);
       layout(kind);
+      const itemSearch = $(".line-item-search");
+      itemSearch.value = "Wid";
+      itemSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      check(
+        itemSearch.value === "Wid" &&
+          $(".line-search-note").textContent.includes("Wid") &&
+          [...$(".line-product").options].filter((o) => o.value && !o.hidden)
+            .length === 1,
+        "item search keeps query and filters items",
+      );
+      itemSearch.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      check($(".line-product").value === "1", "item search Enter selects");
+      const partySearch = $("#partySearch");
+      partySearch.value = "Sam";
+      partySearch.dispatchEvent(new Event("input", { bubbles: true }));
+      check(
+        partySearch.value === "Sam" &&
+          $("#partySearchStatus").textContent.includes("Sam"),
+        "party search keeps typed query",
+      );
+      partySearch.value = "";
+      partySearch.dispatchEvent(new Event("input", { bubbles: true }));
       const sel = $(".line-product");
       sel.value = 1;
       sel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -270,6 +300,15 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
         "edit",
       );
     }
+    openTransaction("sale");
+    const partySearch = $("#partySearch");
+    partySearch.value = "Sam";
+    partySearch.dispatchEvent(new Event("input", { bubbles: true }));
+    partySearch.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    check($("#partySelect").value === "1", "party search Enter selects");
+    closeModal();
     document.body.textContent = "PASS drawers " + innerWidth;
   } catch (e) {
     document.body.textContent = "FAIL " + e.stack;

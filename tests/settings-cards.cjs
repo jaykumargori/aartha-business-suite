@@ -109,9 +109,18 @@ async function checkCards() {
     search.dispatchEvent(new Event("input", { bubbles: true }));
     check(
       $$(".pref-card").length === 1 &&
-        $(".pref-card").dataset.pref === "payments",
-      "search",
+        $(".pref-card").dataset.pref === "payments" &&
+        search.value === "ifsc",
+      "search keeps typed query",
     );
+    search.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    check(
+      S.settingsSection === "payments" && $(".pref-detail .card"),
+      "Enter opens first matching setting",
+    );
+    $(".pref-detail [data-pref]").click();
     S.boot.user.role = "Staff";
     setPage("settings");
     check(

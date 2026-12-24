@@ -172,6 +172,39 @@ async function check(chrome, demo) {
   assert.equal((await db.api("/api/bootstrap")).data.customers.length, 1);
 
   assert.equal((await db.api("/api/bootstrap")).data.products.length, 3);
+  const immediateVendor = await db.api("/api/vendors", "POST", {
+    name: "Immediate Vendor",
+    phone: "9111111111",
+  });
+  const immediateProduct = await db.api("/api/products", "POST", {
+    name: "Immediate Stock Item",
+    kind: "product",
+    stock: 7,
+    rate: 50,
+    purchase_rate: 40,
+    gst_percent: 18,
+    hsn: "1234",
+  });
+  const immediateBoot = await db.api("/api/bootstrap");
+  assert.ok(immediateBoot.data.vendors.some((x) => x.id === immediateVendor.id && x.name === "Immediate Vendor"));
+  assert.equal(immediateBoot.data.products.find((x) => x.id === immediateProduct.id).stock, 7);
+  await db.api("/api/purchases", "POST", {
+    vendor_id: immediateVendor.id,
+    bill_type: "Non-GST",
+    date: "2026-12-20",
+    items: [{ product_id: immediateProduct.id, qty: 3, rate: 50 }],
+  });
+  let stockBoot = await db.api("/api/bootstrap");
+  assert.equal(stockBoot.data.products.find((x) => x.id === immediateProduct.id).stock, 10);
+  await db.api("/api/inventory/adjustments", "POST", {
+    product_id: immediateProduct.id,
+    direction: "decrease",
+    qty: 2,
+    reason: "Tester stock visibility check",
+  });
+  stockBoot = await db.api("/api/bootstrap");
+  assert.equal(stockBoot.data.products.find((x) => x.id === immediateProduct.id).stock, 8);
+  assert.equal(stockBoot.data.recent_purchases[0].id, stockBoot.data.purchases.at(-1).id);
 
   // Company module activation, role permissions, per-user overrides and audit history.
   const access = await db.api("/api/access-control");
@@ -257,6 +290,80 @@ async function check(chrome, demo) {
       device: "Laptop",
     });
     const endpoint = "/api/service-jobs/" + job.id;
+    await db.api(endpoint, "PATCH", {
+      status: "Received",
+      customer_name: "Edited Job Customer",
+      customer_phone: "9999998888",
+      customer_email: "edited@example.com",
+      customer_state: "Maharashtra",
+      job_date: "2026-02-03",
+      job_type: "Maintenance",
+      device: "Desktop",
+      brand_model: "Dell OptiPlex",
+      serial_no: "SN-EDIT-1",
+      device_condition: "Good",
+      accessories_received: "Power cable",
+      complaint: "Does not power on",
+      estimate: 1500,
+      received: 500,
+      priority: "High",
+      technician: "Tech One",
+    });
+    const editedJob = (await db.api("/api/bootstrap")).data.service_jobs.find((x) => x.id === job.id);
+    assert.equal(editedJob.customer_name, "Edited Job Customer");
+    assert.equal(editedJob.device, "Desktop");
+    assert.equal(editedJob.brand_model, "Dell OptiPlex");
+    assert.equal(editedJob.job_date, "2026-02-03");
+    assert.equal(editedJob.job_type, "Maintenance");
+    assert.equal(editedJob.complaint, "Does not power on");
+    assert.equal(editedJob.estimate, 1500);
+    assert.equal(editedJob.received, 500);
+    const editedCustomer = (await db.api("/api/bootstrap")).data.customers.find((x) => x.id === job.customer_id);
+    assert.equal(editedCustomer.email, "edited@example.com");
+    assert.match(db.getState().service_job_events.at(-1).details, /Job card \/ device details updated/);
+    const employee = await db.api("/api/employees", "POST", {
+      name: "Attendance Employee",
+      phone: "9222222222",
+      role: "Technician",
+      salary: 10000,
+    });
+    await db.api("/api/attendance", "POST", {
+      employee_id: employee.id,
+      date: "2026-02-05",
+      status: "Present",
+      check_in: "09:00",
+      check_out: "18:00",
+    });
+    const attendanceRow = db.getState().attendance.find((x) => x.employee_id === employee.id && x.attendance_date === "2026-02-05");
+    assert.ok(attendanceRow.id);
+    const editedAttendance = await db.api("/api/attendance/" + attendanceRow.id, "PATCH", {
+      employee_id: employee.id,
+      date: "2026-02-06",
+      status: "Half Day",
+      check_in: "09:30",
+      check_out: "13:30",
+      notes: "Edited entry",
+      original_employee_id: employee.id,
+      original_date: "2026-02-05",
+    });
+    assert.equal(editedAttendance.ok, true);
+    const attendanceAfter = db.getState().attendance.find((x) => x.id === attendanceRow.id);
+    assert.equal(attendanceAfter.attendance_date, "2026-02-06");
+    assert.equal(attendanceAfter.status, "Half Day");
+    assert.equal(attendanceAfter.notes, "Edited entry");
+    await db.api("/api/attendance", "POST", {
+      employee_id: employee.id,
+      date: "2026-02-07",
+      status: "Present",
+    });
+    await assert.rejects(
+      db.api("/api/attendance/" + attendanceRow.id, "PATCH", {
+        employee_id: employee.id,
+        date: "2026-02-07",
+        status: "Leave",
+      }),
+      /already exists/,
+    );
     await db.api(endpoint, "PATCH", {
       status: "Ready",
       expected_status: "Received",

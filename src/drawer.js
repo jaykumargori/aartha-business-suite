@@ -20,14 +20,8 @@ function modal(title, body, foot = "", small = false) {
       event.preventDefault();
       closeModal();
     });
-    let outside = false;
-    dialog.addEventListener("pointerdown", (event) => {
-      outside = event.target === dialog;
-    });
-    dialog.addEventListener("click", (event) => {
-      if (outside && event.target === dialog) closeModal();
-      outside = false;
-    });
+    // Clicking the dimmed backdrop must never discard an in-progress bill or
+    // form. Closing stays explicit: Cancel, × or Escape.
   }
   const panel = dialog.querySelector(".modal");
   panel.classList.toggle("small", small);

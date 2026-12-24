@@ -8,7 +8,7 @@ module.exports = function runUI(name, test, setup) {
 
   try {
     const temp = path.join(dir, "ui");
-    fs.cpSync("src", temp, { recursive: true });
+    fs.cpSync(process.env.AARTHA_UI_SOURCE || "src", temp, { recursive: true });
     if (setup)
       fs.appendFileSync(
         path.join(temp, "release.js"),
