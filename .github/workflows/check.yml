@@ -42,6 +42,7 @@ jobs:
           node tests/access.cjs
           node tests/updates.cjs
           node tests/cloud-ui.cjs
+          node tests/license-login.cjs
       - name: Validate extension on pull requests
         if: github.event_name == 'pull_request'
         run: npm run build:extension && npm run verify -- chrome

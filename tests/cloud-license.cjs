@@ -7,7 +7,21 @@ const fs = require("fs"),
   path = require("path"),
   os = require("node:os");
 
-const src = (name) => fs.readFileSync(name, "utf8");
+const crypto2 = require("node:crypto");
+
+// Test-only issuer key, swapped in for the real public key.
+const issuer = crypto2.generateKeyPairSync("ec", { namedCurve: "P-256" });
+const issuerSpki = issuer.publicKey.export({ type: "spki", format: "der" }).toString("base64");
+const src = (name) =>
+  fs.readFileSync(name, "utf8").replace(/(LICENSE_PUBLIC_KEY_SPKI=')[^']+/, "$1" + issuerSpki);
+function signedKey(installation_id, license_id, expires_at, key = issuer.privateKey) {
+  const payload = { product: "AARTHA", installation_id, license_id, edition_code: "office", edition_name: "Office", expires_at };
+  const signature = crypto2
+    .sign("sha256", Buffer.from(JSON.stringify(payload)), { key, dsaEncoding: "ieee-p1363" })
+    .toString("base64");
+  const key_id = fs.readFileSync("src/browser-db.js", "utf8").match(/LICENSE_KEY_ID='([^']+)'/)[1];
+  return { schema: "aartha-signed-license", key_id, payload, signature };
+}
 let dir;
 
 async function start() {
@@ -174,7 +188,57 @@ async function start() {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  await checkReactivation();
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+// An expired pre-superadmin installation can be reactivated before signing in.
+async function checkReactivation() {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "aartha-reactivate-"));
+  const day = 86400000,
+    iso = (offset) => new Date(Date.now() + offset * day).toISOString();
+  try {
+    let db = await start();
+    await db.chooseFolder();
+    const user = { username: "owner", password: "Owner-Pass-12345", company_name: "Test Company" };
+    await db.api("/api/setup", "POST", user);
+    const activate = (license) => db.api("/api/license/activate", "POST", { license });
+    const id = (await db.api("/api/status")).license.installation_id;
+    await db.api("/api/logout", "POST");
+    // A working installation still needs an administrator.
+    await assert.rejects(activate(signedKey(id, "L1", iso(30))), /Administrator login/);
+
+    const file = path.join(dir, "AARTHA_LICENSE.json");
+    for (const activation of [null, signedKey(id, "OLD", iso(-1))]) {
+      const record = JSON.parse(fs.readFileSync(file, "utf8"));
+      fs.writeFileSync(file, JSON.stringify({ ...record, activation, consumed_license_ids: ["OLD"], trial_started_at: iso(-30) }));
+      const before = fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8");
+      db = await start();
+      const locked = (await db.api("/api/status")).license;
+      assert.equal(locked.state, activation ? "expired" : "trial-expired");
+      assert.equal(locked.installation_id, id);
+      await assert.rejects(activate(signedKey("another-installation", "L2", iso(30))), /different AARTHA installation/);
+      await assert.rejects(activate(signedKey(id, "L2", iso(-1))), /expired/);
+      await assert.rejects(
+        activate(signedKey(id, "L2", iso(30), crypto2.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey)),
+        /signature/,
+      );
+      await assert.rejects(activate(signedKey(id, "OLD", iso(30))), /already been activated/);
+      assert.equal((await db.api("/api/status")).license.locked ?? true, true);
+      const next = activation ? "NEW2" : "NEW1";
+      assert.equal((await activate(signedKey(id, next, iso(30)))).state, "active");
+      assert.equal(fs.readFileSync(path.join(dir, "AARTHA_DATA.json"), "utf8"), before);
+      // Activation does not sign anyone in, and survives a restart.
+      await assert.rejects(db.api("/api/bootstrap"), /sign in/i);
+      db = await start();
+      await db.api("/api/login", "POST", user);
+      await db.api("/api/customers", "POST", { name: "After " + next });
+      await db.api("/api/logout", "POST");
+    }
+    console.log("PASS expired installation reactivates before sign-in");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
