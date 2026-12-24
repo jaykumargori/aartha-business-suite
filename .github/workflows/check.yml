@@ -36,6 +36,7 @@ jobs:
       - run: node --test tests/updates.test.cjs
       - name: Check desktop and mobile layouts
         run: |
+          node tests/phone-layout.cjs
           node tests/registers.cjs
           node tests/drawers.cjs
           node tests/settings-cards.cjs
@@ -43,7 +44,6 @@ jobs:
           node tests/updates.cjs
           node tests/cloud-ui.cjs
           node tests/license-login.cjs
-          node tests/phone-layout.cjs
       - name: Validate extension on pull requests
         if: github.event_name == 'pull_request'
         run: npm run build:extension && npm run verify -- chrome
