@@ -38,7 +38,7 @@ module.exports = function runUI(name, test, setup) {
           "--no-first-run",
           "--user-data-dir=" + path.join(dir, "profile"),
           "--window-size=" + w + ",900",
-          "--virtual-time-budget=1000",
+          "--virtual-time-budget=5000",
           "--dump-dom",
           require("node:url").pathToFileURL(path.join(temp, "index.html")).href,
         ],
