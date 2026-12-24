@@ -10,11 +10,20 @@ const registry = "AARTHA_COMPANIES.json",
   license = "AARTHA_LICENSE.json";
 const digest = (bytes) =>
   crypto.createHash("sha256").update(bytes).digest("hex");
-function newer(a, b) {
-  if (![a, b].every((v) => /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v)))
+// Published versions are always x.y.z. An installed test build may carry a
+// suffix such as 1.3.0-internal.1, which ranks below the 1.3.0 release.
+function newer(published, installed) {
+  const [core, suffix] = installed.split(/-(.*)/s);
+  if (
+    ![published, core].every((v) => /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v)) ||
+    (suffix !== undefined && !/^[0-9A-Za-z.-]{1,40}$/.test(suffix))
+  )
     throw Error("Invalid update version");
   const rank = (v) => v.split(".").reduce((x, n) => x * 100000 + Number(n), 0);
-  return rank(a) > rank(b);
+  return (
+    rank(published) > rank(core) ||
+    (suffix !== undefined && rank(published) === rank(core))
+  );
 }
 function parseManifest(raw, key) {
   const { payload, signature } = JSON.parse(raw);
@@ -153,7 +162,7 @@ async function setup({
   if (previous) {
     const { dir, hashes, backup } = JSON.parse(previous);
     if (
-      !/^before-[0-9.]+-[a-f0-9-]+$/.test(backup) ||
+      !/^before-[0-9]+[0-9A-Za-z.-]*-[a-f0-9-]+$/.test(backup) ||
       !hashes?.[registry] ||
       !hashes[license]
     )
