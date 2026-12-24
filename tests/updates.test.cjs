@@ -77,6 +77,11 @@ test("semantic increments and rollback rejection", () => {
   assert.ok(!newer("1.4.1", "1.4.1"));
   assert.ok(!newer("1.4.1", "1.5.1"));
   assert.throws(() => newer("latest", "1.5.1"));
+  assert.ok(newer("1.6.6", "1.3.0-internal.1"));
+  assert.ok(newer("1.3.0", "1.3.0-internal.1"));
+  assert.ok(!newer("1.2.9", "1.3.0-internal.1"));
+  assert.throws(() => newer("1.6.6-internal.1", "1.3.0"));
+  assert.throws(() => newer("1.6.6", "1.3.0-../x"));
 });
 test("reject tampered or untrusted manifests and corrupt or truncated installers", async (t) => {
   const { root } = await fixture(t);
@@ -115,8 +120,9 @@ test("fail closed on unsaved work, missing companies and modified copies", async
   await assert.rejects(snapshot(dir, path.join(root, "missing"), active));
   await assert.rejects(snapshot(dir, path.join(root, "another"), active));
 });
-for (const [platformName, architecture] of [
+for (const [platformName, architecture, installed = "1.4.0"] of [
   ["win32", "x64"],
+  ["win32", "x64", "1.3.0-internal.1"],
   ["darwin", "arm64"],
   ["darwin", "x64"],
 ])
@@ -124,6 +130,8 @@ for (const [platformName, architecture] of [
     platformName +
       " " +
       architecture +
+      " from " +
+      installed +
       " cancel, hand off verified files and guard next startup",
     async (t) => {
       const { dir, root, active } = await fixture(t);
@@ -136,7 +144,7 @@ for (const [platformName, architecture] of [
         platformName,
         architecture,
         publicKey,
-        app: { getPath: () => root, getVersion: () => "1.4.0", quit() {} },
+        app: { getPath: () => root, getVersion: () => installed, quit() {} },
         session: {
           fromPartition: () => ({
             on() {},
