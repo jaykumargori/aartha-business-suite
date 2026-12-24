@@ -335,3 +335,14 @@
 .license-lock-banner b{font-size:12.5px;color:#8a2f21}
 .license-lock-banner span{min-width:0;overflow-wrap:anywhere}
 .license-lock-banner span:last-child{color:#9c6a60}
+
+/* License reactivation on the sign-in screen. */
+.auth-license{display:block;margin:14px 0 18px;padding:14px;background:#fff4f2;border:1px solid #f3d9d4;border-radius:10px;font-size:12px;line-height:1.5;color:#8f4034}
+.auth-license b{font-size:13px;color:#8a2f21}
+.auth-license p{margin:4px 0 10px}
+.auth-license textarea{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:9px 10px;border:1px solid #e3cbc6;border-radius:8px;background:#fff;color:var(--ink);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.auth-license label{display:block;margin:0;font-weight:700;color:#617187}
+.auth-license-id{margin-top:10px!important;overflow-wrap:anywhere}
+.auth-license-error{color:#b3261e;font-weight:650}
+.auth-license-error:empty{display:none}
+.auth-license .actions{display:flex;flex-wrap:wrap;gap:8px}
