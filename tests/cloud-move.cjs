@@ -3,7 +3,10 @@ require("./browser-ui.cjs")("cloud-move", async function () {
     const check = (ok, message) => {
       if (!ok) throw Error(message);
     };
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const until = async (done, message) => {
+      for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      check(done(), message);
+    };
     const sent = [];
     let failure = "This cloud access code has expired.";
     window.api = async (path, method, body) => {
@@ -35,8 +38,7 @@ require("./browser-ui.cjs")("cloud-move", async function () {
     form.elements.password.value = "Owner-Pass-12345";
     form.elements["member-0"].value = "ravi@example.com";
     form.requestSubmit();
-    await settle();
-    check($("#cloudMoveStatus").textContent === failure, "failure explained");
+    await until(() => $("#cloudMoveStatus").textContent === failure, "failure explained");
     check(!$("#modalBackdrop [type=submit]").disabled, "can retry");
     failure = "";
     let opened = "";
@@ -44,9 +46,8 @@ require("./browser-ui.cjs")("cloud-move", async function () {
     window.loadApp = async () => {};
     window.setPage = () => {};
     form.requestSubmit();
-    await settle();
+    await until(() => opened.includes("2 companies and 3 logins") && !$("#cloudMoveForm"), "result shown, then Cloud opens");
     check(sent[1][1].emails.ravi === "ravi@example.com" && sent[1][1].emails.left === "", "emails sent by username");
-    check(opened.includes("2 companies and 3 logins") && !$("#cloudMoveForm"), "result shown, then Cloud opens");
     document.body.textContent = "PASS cloud-move " + innerWidth;
   } catch (error) {
     document.body.textContent = "FAIL " + error.stack;
