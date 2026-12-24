@@ -43,7 +43,7 @@ function restoreTxnRollback(before){
  for(const [obj,copy] of before.objects){for(const k of Object.keys(obj))if(!Object.prototype.hasOwnProperty.call(copy,k))delete obj[k];Object.assign(obj,copy)}
  invalidateRuntimeCaches();
 }
-const CLOUD_STORAGE_KEY='aartha:cloud-connection', CLOUD_MODE_KEY='aartha:storage-mode', CLOUD_DEFAULT_ORIGIN='https://aarthabusinesssuite.com';
+const CLOUD_SHOP_KEY='aartha:cloud-shop', CLOUD_STORAGE_KEY='aartha:cloud-connection', CLOUD_MODE_KEY='aartha:storage-mode', CLOUD_DEFAULT_ORIGIN='https://aarthabusinesssuite.com';
 const LICENSE_PUBLIC_KEY_SPKI='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+93gJTfEhaTmxkfWQ7PvB8suAi2Z/ZytCeVWX7K96aY2Q9qrreFRYoUeBG5Bb0pR3tWhQVJpokcHIprNo8OhQw==';
 const LICENSE_KEY_ID='AARTHA-2026-P256-01';
 function isOwnerRole(role){return String(role||'').trim().toLowerCase()==='owner';}
@@ -427,6 +427,7 @@ async function cloudLoadSession(){
  const me=await cloudHttp('/auth/me');
  cloudSession={token:cloudToken(),account:me.account,workspace:me.workspace,companies:Array.isArray(me.companies)?me.companies:[],licenseState:me.license_state||'active'};
  cloudModeActive=true;cloudBootError=null;
+ if(me.workspace?.login_name)storageSetValue(CLOUD_SHOP_KEY,me.workspace.login_name);
  const companies=cloudSession.companies,wsActive=String(me.workspace?.active_company_id||'');
  activeCompanyId=companies.some(c=>c.id===wsActive)?wsActive:(companies[0]?.id||'company-1');
  activeDataFileName='AARTHA_CLOUD.json';
@@ -454,8 +455,10 @@ async function cloudInitialize(){
   return {ok:false,error:cloudBootError};
  }
 }
+// On a device that already knows the shop, the plain username is enough.
+function cloudLoginId(value){const text=String(value||'').trim(),shop=storageGetValue(CLOUD_SHOP_KEY);return text&&!text.includes('@')&&shop?text+'@'+shop:text}
 async function cloudLogin(email,password){
- const res=await cloudHttp('/auth/login',{method:'POST',body:{email:String(email||'').trim(),password:String(password||'')},auth:false});
+ const res=await cloudHttp('/auth/login',{method:'POST',body:{email:cloudLoginId(email),password:String(password||'')},auth:false});
  cloudWriteConnection({token:res.token});
  try{await cloudLoadSession()}catch(err){if([401,403,404].includes(err.status))cloudForgetConnection();throw err}
  return {ok:true,account:cloudSession.account,workspace:cloudSession.workspace,companies:cloudCompanyMeta(),license_state:cloudSession.licenseState};
@@ -617,30 +620,19 @@ async function readMoveSource(){
  return {companies,owner,members:[...people.values()]};
 }
 async function cloudMovePlan(){
- const {companies,owner,members}=await readMoveSource();
- const guess=u=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.username)?u.username:'';
- return {companies:companies.map(c=>({name:c.name,records:c.records})),owner:{username:owner.username,display_name:owner.display_name,email:guess(owner)||String(state.company?.email||'').trim()},members:members.map(m=>({username:m.username,display_name:m.display_name,roles:[...new Set(m.access.map(x=>x.role))],active:m.access.some(x=>x.active),email:guess(m)}))};
+ const {companies,members}=await readMoveSource();
+ return {companies:companies.map(c=>({name:c.name,records:c.records})),people:members.length+1};
 }
 async function cloudMove(body){
  requireMoveAccess();
  const progress=text=>{try{window.dispatchEvent(new CustomEvent('aartha-cloud-move',{detail:text}))}catch(e){}};
- const password=String(body?.password||''),email=String(body?.email||'').trim().toLowerCase();
- if(!(await checkPassword(password,sessionUser)))throw new Error('Your current AARTHA password is incorrect.');
  progress('Saving a backup on this computer…');
  await createBackupFile();
  const source=await readMoveSource();
- const emails=body?.emails||{};
- for(const m of source.members)m.email=String(emails[m.username]||'').trim().toLowerCase();
- // The code works once. After an interrupted move, the same email and password continue it.
  progress('Opening your Cloud workspace…');
- let session;
- try{session=await cloudHttp('/auth/login',{method:'POST',auth:false,body:{email,password}})}
- catch(err){
-  if(err.status!==401)throw err;
-  session=await cloudHttp('/auth/setup',{method:'POST',auth:false,body:{code:String(body?.code||'').trim(),email,name:source.owner.display_name,password}});
- }
+ const session=await cloudHttp('/move/open',{method:'POST',auth:false,body:{code:String(body?.code||'').trim(),owner:source.owner}});
  cloudWriteConnection({token:session.token});
- await cloudHttp('/move/start',{method:'POST',body:{emails:source.members.map(m=>m.email).filter(Boolean),company_ids:source.companies.map(c=>c.id)}});
+ await cloudHttp('/move/start',{method:'POST',body:{company_ids:source.companies.map(c=>c.id)}});
  const saved=(await cloudHttp('/workspace')).companies||[];
  for(const [i,c] of source.companies.entries()){
   progress('Uploading '+c.name+' ('+(i+1)+' of '+source.companies.length+')…');
@@ -649,9 +641,9 @@ async function cloudMove(body){
   if(JSON.stringify((await cloudFetchCompany(c.id)).data)!==c.json)throw new Error('The Cloud copy of "'+c.name+'" does not match this computer. Nothing was switched; try again.');
  }
  progress('Adding your team…');
- const done=await cloudHttp('/move/finish',{method:'POST',body:{company_ids:source.companies.map(c=>c.id),active_company_id:activeCompanyId,owner_username:source.owner.username,members:source.members}});
- storageSetValue(CLOUD_MOVED_KEY,JSON.stringify({at:now(),email}));
- return {ok:true,companies:done.companies,members:done.members};
+ const done=await cloudHttp('/move/finish',{method:'POST',body:{company_ids:source.companies.map(c=>c.id),active_company_id:activeCompanyId,members:source.members}});
+ storageSetValue(CLOUD_MOVED_KEY,JSON.stringify({at:now(),login:done.logins[0].login}));
+ return {ok:true,companies:done.companies,members:done.members,logins:done.logins};
 }
 // Opens Cloud without a page reload, which the desktop window blocks.
 async function enterMovedCloud(){

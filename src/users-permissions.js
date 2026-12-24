@@ -175,7 +175,7 @@
       const n = modules.filter((m) => can(cfg, u, m.key)).length;
       const protectedRole =
         lower(u.role) === "owner" || (lower(u.role) === "admin" && !owner());
-      return `<tr><td><div class="member-id" data-initials="${esc(initials(u.display_name || u.username))}"><strong>${esc(u.display_name || u.username)}</strong><small>@${esc(u.username)}${S.boot.cloud ? " · " + esc(u.email || "No email, cannot sign in") : ""}</small></div></td><td>${esc(u.role)}</td><td data-sort-value="${n}"><meter min="0" max="${modules.length}" value="${n}"></meter>${n} / ${modules.length}</td><td><span class="pill ${u.active ? "paid" : ""}">${u.active ? "Active" : "Inactive"}</span></td><td>${protectedRole ? '<span class="muted">Protected</span>' : `<button class="link-button" data-member="${esc(u.id)}">Manage ›</button>`}</td></tr>`;
+      return `<tr><td><div class="member-id" data-initials="${esc(initials(u.display_name || u.username))}"><strong>${esc(u.display_name || u.username)}</strong><small>@${esc(u.username)}${S.boot.cloud ? " · Cloud login " + esc(u.login || u.email) : ""}</small></div></td><td>${esc(u.role)}</td><td data-sort-value="${n}"><meter min="0" max="${modules.length}" value="${n}"></meter>${n} / ${modules.length}</td><td><span class="pill ${u.active ? "paid" : ""}">${u.active ? "Active" : "Inactive"}</span></td><td>${protectedRole ? '<span class="muted">Protected</span>' : `<button class="link-button" data-member="${esc(u.id)}">Manage ›</button>`}</td></tr>`;
     });
     return Registers.list(
       "Team members",
@@ -404,7 +404,7 @@
  <div class="form-grid">
  ${field("Display name", "display_name", "text", u?.display_name || "", 'required maxlength="100" autocomplete="off"')}
  ${field("Username", "username", "text", u?.username || "", 'required minlength="3" autocomplete="off"')}
- ${S.boot.cloud ? field("Email (used to sign in)", "email", "email", u?.email || "", `${u && !u.email ? "" : "required"} autocomplete="off"`) : ""}
+ ${S.boot.cloud ? field("Email (optional)", "email", "email", u?.email || "", 'autocomplete="off"') : ""}
  ${selectField(
    "Role",
    "role",
