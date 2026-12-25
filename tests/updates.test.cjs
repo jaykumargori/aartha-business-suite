@@ -172,6 +172,12 @@ for (const [platformName, architecture, installed = "1.4.0"] of [
             return "";
           },
         },
+        launchInstaller: async (file) => {
+          assert.equal(platformName, "win32");
+          assert.ok(locked);
+          assert.deepEqual(await fs.readFile(file), installer);
+          opened++;
+        },
         windowFor: () => ({ webContents: { send() {} } }),
         workspace: () => dir,
         lock: (v) => (locked = v),
