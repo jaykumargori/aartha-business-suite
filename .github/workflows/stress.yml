@@ -8,8 +8,6 @@ on:
         default: '100000'
         type: choice
         options: ['10000', '25000', '50000', '100000']
-  push:
-    branches: [test/live-stress-dashboard]
   pull_request:
     branches: [main]
 permissions:
@@ -21,7 +19,6 @@ jobs:
     timeout-minutes: 30
     env:
       INVOICE_COUNT: ${{ github.event.inputs.invoice_count || '100000' }}
-    env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -69,8 +66,14 @@ jobs:
         if: always()
         run: |
           mkdir -p dashboard
-          cp tests/stress-dashboard.html dashboard/index.html
           cp report.json dashboard/report.json
+          # Browsers block a page opened from disk from reading report.json, so put the report in the page.
+          node -e '
+            const fs = require("fs"), page = fs.readFileSync("tests/stress-dashboard.html", "utf8"), slot = "/*REPORT*/null";
+            if (!page.includes(slot)) throw Error("Report slot missing from dashboard");
+            const report = fs.readFileSync("report.json", "utf8").replaceAll("<", "\\u003c");
+            fs.writeFileSync("dashboard/index.html", page.replace(slot, () => report));
+          '
       - name: Upload viewable dashboard and report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -83,7 +86,7 @@ jobs:
         if: always()
         run: |
           echo "## AARTHA Stress Test" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download the **aartha-stress-dashboard** artifact, extract it, and open `stress-dashboard.html` beside `report.json`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the **aartha-stress-dashboard** artifact, extract it, and open index.html." >> "$GITHUB_STEP_SUMMARY"
           echo "Volume benchmark: $INVOICE_COUNT synthetic sales invoices. Other modules are covered only by the existing functional suite, not yet 100K each." >> "$GITHUB_STEP_SUMMARY"
       - name: Fail workflow if a test failed
         if: always()
