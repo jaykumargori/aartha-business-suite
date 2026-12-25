@@ -4,6 +4,7 @@ const fs = require("node:fs/promises"),
 const { createReadStream, createWriteStream } = require("node:fs");
 const { pipeline } = require("node:stream/promises");
 const { Readable } = require("node:stream");
+const { spawn } = require("node:child_process");
 const repo = "https://github.com/jaykumargori/aartha-business-suite";
 const dataName = /^AARTHA_(DATA|COMPANY_[a-zA-Z0-9_-]+)\.json$/;
 const registry = "AARTHA_COMPANIES.json",
@@ -138,6 +139,23 @@ async function download(response, file, asset) {
   if (size !== asset.size || hash.digest("hex") !== asset.sha256)
     throw Error("Installer verification failed. Nothing was installed.");
 }
+function launchWindowsInstaller(file) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false });
+    let settled = false;
+    child.once("error", (error) => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Windows could not start the AARTHA installer: " + error.message));
+    });
+    child.once("spawn", () => {
+      if (settled) return;
+      settled = true;
+      child.unref();
+      resolve();
+    });
+  });
+}
 async function setup({
   app,
   session,
@@ -151,6 +169,7 @@ async function setup({
   publicKey,
   platformName = process.platform,
   architecture = process.arch,
+  launchInstaller = launchWindowsInstaller,
 }) {
   const root = path.join(app.getPath("userData"), "Updates");
   await fs.mkdir(root, { recursive: true, mode: 0o700 });
@@ -367,8 +386,12 @@ async function setup({
       await fs.rename(marker, pending);
       marked = true;
       progress("Opening the installer…");
-      const error = await shell.openPath(file);
-      if (error) throw Error(error);
+      if (platformName === "win32") {
+        await launchInstaller(file);
+      } else {
+        const error = await shell.openPath(file);
+        if (error) throw Error(error);
+      }
       app.quit();
       return true;
     } catch (e) {
@@ -393,4 +416,5 @@ module.exports = {
   snapshot,
   checkCopy,
   digest,
+  launchWindowsInstaller,
 };
