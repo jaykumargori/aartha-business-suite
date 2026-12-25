@@ -152,7 +152,7 @@ require("./browser-ui.cjs")("registers", async function () {
         "clear date filters",
       );
       click('[data-tab="2"]');
-      openTransaction(p === "sales" ? "sale" : "purchase");
+      await openTransaction(p === "sales" ? "sale" : "purchase");
       check($("#billType").value === "Non-GST", "new bill uses selected tab");
       closeModal();
       data[p] = [];
@@ -228,12 +228,12 @@ require("./browser-ui.cjs")("registers", async function () {
     change(".reg-tools select", "Low stock");
     check($$(".registers tbody tr").length === 5, "low stock");
     click("[data-clear]");
-    click('[data-sort="7"]');
+    click('[data-sort="8"]');
     check(
       $(".registers tbody td").textContent.includes("Hidden"),
       "numeric asc",
     );
-    click('[data-sort="7"]');
+    click('[data-sort="8"]');
     check($(".registers tbody td").textContent === "Part 0", "numeric desc");
     click('[data-field="2"]');
     check($(".registers th:nth-child(3)").hidden, "columns");
