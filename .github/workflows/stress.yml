@@ -1,6 +1,8 @@
 name: AARTHA Stress Test
 on:
   workflow_dispatch:
+  push:
+    branches: [test/live-stress-dashboard]
 permissions:
   contents: read
   actions: read
@@ -52,14 +54,19 @@ jobs:
           };
           fs.writeFileSync('report.json', JSON.stringify(report, null, 2));
           NODE
+      - name: Prepare dashboard bundle
+        if: always()
+        run: |
+          mkdir -p dashboard
+          cp tests/stress-dashboard.html dashboard/index.html
+          cp report.json dashboard/report.json
       - name: Upload viewable dashboard and report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: aartha-stress-dashboard
           path: |
-            tests/stress-dashboard.html
-            report.json
+            dashboard/
           retention-days: 14
       - name: Add result link to run summary
         if: always()
