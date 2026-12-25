@@ -1613,6 +1613,18 @@ if(method==='POST'&&path==='/api/accounts'){const id=addAccount(body);await pers
 if(method==='POST'&&path==='/api/vouchers/manual'){const r=manualVoucher(body);await persist();return r}
 if(method==='GET'&&path==='/api/reports/trial-balance')return ledgerTrialBalance();
 if(method==='GET'&&path==='/api/reports/gst-summary')return gstSummary();
+if(method==='PATCH'&&/^\\/api\\/(customers|vendors)\\/\\d+$/.test(path)){
+ const m=path.match(/^\\/api\\/(customers|vendors)\\/(\\d+)$/),kind=m[1],id=Number(m[2]),record=row(kind,id);
+ if(!record)throw new Error((kind==='customers'?'Customer':'Vendor')+' not found.');
+ const name=String(body.name??record.name??'').trim();if(!name)throw new Error('Name is required.');
+ const phone=String(body.phone??record.phone??'').trim(),email=String(body.email??record.email??'').trim(),gstin=String(body.gstin??record.gstin??'').trim().toUpperCase();
+ const duplicate=state[kind].find(x=>Number(x.id)!==id&&((normalName(x.name)===normalName(name))||(gstin&&String(x.gstin||'').trim().toUpperCase()===gstin)||(phone&&String(x.phone||'').replace(/\\D/g,'')===phone.replace(/\\D/g,''))));
+ if(duplicate)throw new Error('Another '+(kind==='customers'?'customer':'vendor')+' already has the same name, GSTIN or mobile number.');
+ const before=structuredClone(record);
+ Object.assign(record,{name,phone,email,gstin,state:String(body.state??record.state??'').trim(),address:String(body.address??record.address??'').trim(),contact_person:String(body.contact_person??record.contact_person??'').trim(),pan:String(body.pan??record.pan??'').trim().toUpperCase(),opening_balance:money(body.opening_balance??record.opening_balance??0),opening_side:body.opening_side==='Cr'?'Cr':body.opening_side==='Dr'?'Dr':record.opening_side||'Dr',updated_at:now()});
+ push('audit_logs',{entity_type:kind,entity_id:id,action:'PARTY_DETAILS_UPDATED',reason:'Customer/vendor master details edited.',before,after:structuredClone(record),changed_by:sessionUser?.display_name||sessionUser?.username||'User',changed_at:now()});
+ await persist();return {ok:true,id};
+}
 if(method==='POST'&&path==='/api/customers'||method==='POST'&&path==='/api/vendors'||method==='POST'&&path==='/api/products'){const t=path.split('/').pop(),id=addMaster(t,body);await persist();return {id}}
 if(method==='POST'&&path==='/api/inventory/adjustments'){const r=createInventoryAdjustment(body||{});await persist();return r}
 if(method==='POST'&&path==='/api/challans/inward'){const r=createChallan('Inward',body);await persist();return r}
