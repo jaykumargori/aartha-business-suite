@@ -130,8 +130,8 @@ async function checkCloudUI() {
     document.querySelector('[data-pref="folder"]').click();
     check(
       $(".pref-detail").textContent.includes("AARTHA Cloud workspace") &&
-        $(".pref-detail").textContent.includes("Upload computer workspace to Cloud"),
-      "empty cloud workspace upload action",
+        $(".pref-detail").textContent.includes("To bring everything from a computer"),
+      "empty cloud workspace explains the move",
     );
     $(".pref-detail [data-pref]").click();
     document.querySelector('[data-pref="license"]').click();
@@ -158,8 +158,8 @@ async function checkCloudUI() {
     setPage("settings");
     document.querySelector('[data-pref="folder"]').click();
     check(
-      !$(".pref-detail").textContent.includes("Upload computer workspace to Cloud"),
-      "upload action hidden once cloud company exists",
+      !$(".pref-detail").textContent.includes("To bring everything from a computer"),
+      "move hint hidden once cloud company exists",
     );
     await logout();
     check(

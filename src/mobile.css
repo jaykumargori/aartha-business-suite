@@ -1,0 +1,38 @@
+/* Phone layout. Loaded last so it can adjust the shared and per-page styles. */
+@media(max-width:1100px){
+  .dash-grid>*,.bottom-grid>*,.section-grid>*,.chart-bars,.chart-bar-wrap{min-width:0}
+}
+@media(max-width:760px){
+  /* Row 1: menu, page name, backup, logout. Row 2: period and search. */
+  .topbar{height:auto;flex-wrap:wrap;justify-content:flex-start;gap:8px;padding:8px 14px}
+  .topbar-right{display:contents}
+  .topbar::after{content:"";order:3;flex-basis:100%;height:0;margin-top:-8px}
+  .breadcrumb{flex:1 1 0;min-width:0}
+  .breadcrumb>span,.breadcrumb>b{display:none}
+  .breadcrumb strong{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mobile-menu{min-width:40px;min-height:40px;margin-left:-8px}
+  .financial-period-control{order:4;flex:0 1 auto;min-width:0;height:40px}
+  .financial-period-control>span{display:none}
+  .financial-period-control select{max-width:none;min-width:0}
+  .global-search-wrap{order:5;flex:1 1 0;width:auto;min-width:0}
+  .global-search-input{height:40px;padding:0 10px 0 32px}
+  .global-search-icon{top:11px}
+  .global-search-results{right:0;width:calc(100vw - 28px)}
+  /* A custom period takes a full row, with its dates below. */
+  .financial-period-control:has(.financial-period-dates:not(.hidden)){flex:1 1 100%;flex-wrap:wrap;height:auto;padding:4px 8px}
+  .financial-period-dates{position:static;flex:1 1 100%;flex-wrap:wrap;min-width:0;padding:4px 0;border:0;border-radius:0;box-shadow:none}
+  .financial-period-dates input{flex:1 1 0;width:auto;min-width:0}
+  .financial-period-control:has(.financial-period-dates:not(.hidden))~.global-search-wrap{flex-basis:100%}
+  .sidebar.open{box-shadow:0 0 0 100vmax rgba(15,30,50,.38)}
+  .chart-bars{gap:3px;padding-inline:4px}
+  .content input,.content select,.content textarea{max-width:100%}
+  .content .dashboard-company-switch{width:100%;height:40px}
+  .content .dashboard-company-switch select{flex:1 1 0;min-width:0;text-overflow:ellipsis}
+}
+/* Fingers need larger targets, and iPhones zoom the page on text below 16px. */
+@media(max-width:760px) and (pointer:coarse){
+  input:not([type=checkbox],[type=radio]),select,textarea{font-size:16px!important}
+  .btn,.icon-button,.link-button,.logout,.quick-action,.nav-item{min-height:40px}
+  .icon-button{min-width:40px}
+  .registers td .btn,.registers td .link-button{min-height:36px}
+}

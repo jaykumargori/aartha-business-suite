@@ -346,3 +346,6 @@
 .auth-license-error{color:#b3261e;font-weight:650}
 .auth-license-error:empty{display:none}
 .auth-license .actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Menu items of modules the signed-in person may not open. */
+.nav-item[hidden],.nav-label[hidden]{display:none}
