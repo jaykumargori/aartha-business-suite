@@ -1,6 +1,13 @@
 name: AARTHA Stress Test
 on:
   workflow_dispatch:
+    inputs:
+      invoice_count:
+        description: Synthetic sales invoice count (maximum 100000)
+        required: true
+        default: '100000'
+        type: choice
+        options: ['10000', '25000', '50000', '100000']
   push:
     branches: [test/live-stress-dashboard]
   pull_request:
@@ -11,7 +18,9 @@ permissions:
 jobs:
   stress:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      INVOICE_COUNT: ${{ github.event.inputs.invoice_count || '100000' }}
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
@@ -28,10 +37,10 @@ jobs:
         id: functional
         continue-on-error: true
         run: npm test
-      - name: Run 10,000 invoice volume benchmark
+      - name: Run selected invoice volume benchmark
         id: benchmark
         continue-on-error: true
-        run: node tests/perf.cjs --invoices=10000 --json=stress-results.json
+        run: node tests/perf.cjs --invoices="$INVOICE_COUNT" --json=stress-results.json
       - name: Build dashboard report
         if: always()
         env:
@@ -52,7 +61,7 @@ jobs:
             generated_at: new Date().toISOString(),
             overall: functional === 'PASS' && benchmark === 'PASS' ? 'PASS' : 'FAIL',
             functional: { status: functional, summary: 'npm test · existing functional coverage' },
-            benchmark: { status: benchmark, summary: 'tests/perf.cjs · 10,000 synthetic sales invoices', metrics }
+            benchmark: { status: benchmark, summary: `tests/perf.cjs · ${perf.invoices || process.env.INVOICE_COUNT || 'selected'} synthetic sales invoices`, metrics }
           };
           fs.writeFileSync('report.json', JSON.stringify(report, null, 2));
           NODE
@@ -75,7 +84,7 @@ jobs:
         run: |
           echo "## AARTHA Stress Test" >> "$GITHUB_STEP_SUMMARY"
           echo "Download the **aartha-stress-dashboard** artifact, extract it, and open `stress-dashboard.html` beside `report.json`." >> "$GITHUB_STEP_SUMMARY"
-          echo "Note: current volume benchmark covers 10,000 sales invoices; other modules are covered only by the existing functional suite, not yet 10K each." >> "$GITHUB_STEP_SUMMARY"
+          echo "Volume benchmark: $INVOICE_COUNT synthetic sales invoices. Other modules are covered only by the existing functional suite, not yet 100K each." >> "$GITHUB_STEP_SUMMARY"
       - name: Fail workflow if a test failed
         if: always()
         env:
