@@ -23,7 +23,7 @@
 .reg-pager {
   padding: 12px 17px;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size:13px;
 }
 .reg-tabs {
   padding-block: 0;
@@ -44,7 +44,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
+  font-size:14px;
   font-weight: 650;
   margin: 0;
 }
@@ -54,7 +54,7 @@
 .reg-tabs span {
   background: #eff3f8;
   border-radius: 7px;
-  font-size: 11px;
+  font-size:12.5px;
   padding: 3px 7px;
 }
 .reg-tabs [aria-pressed="true"] {
@@ -71,7 +71,7 @@
   border: 1px solid #d9e3ef;
   color: #354a64;
   border-radius: 8px;
-  font-size: 12px;
+  font-size:13px;
   padding: 8px 11px;
   height: 35px;
   max-width: 100%;
@@ -87,7 +87,7 @@
   border: 1px solid #d9e3ef;
   color: #354a64;
   border-radius: 8px;
-  font-size: 11px;
+  font-size:12.5px;
   padding: 6px 8px;
   height: 35px;
   max-width: 100%;
@@ -98,7 +98,7 @@
   align-items: center;
   gap: 5px;
   color: #60738c;
-  font-size: 11px;
+  font-size:12.5px;
   white-space: nowrap;
 }
 .reg-actions {
@@ -147,7 +147,7 @@
 .registers .data-table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size:13px;
   font-variant-numeric: tabular-nums;
 }
 .registers .data-table :is(th, td) {
@@ -160,7 +160,7 @@
   z-index: 2;
   background: #f5f8fc;
   color: #526780;
-  font-size: 11px;
+  font-size:12.5px;
   height: 38px;
 }
 .registers th button {
@@ -238,7 +238,7 @@
   padding: 9px 12px;
   border: none;
   background: transparent;
-  font-size: 12px;
+  font-size:13px;
 }
 .reg-popup .btn.sm.danger {
   color: #af3039;
@@ -307,7 +307,7 @@
   border: 1px solid var(--line);
   border-radius: 7px;
   color: #39506d;
-  font-size: 12px;
+  font-size:13px;
   font-weight: 600;
 }
 .reg-pager [aria-current="page"] {
@@ -320,7 +320,7 @@
 }
 .reg-record {
   margin: 0;
-  font-size: 13px;
+  font-size:14px;
 }
 .reg-record > div {
   display: flex;
@@ -365,7 +365,7 @@
     column-gap: 14px;
   }
   .reg-tabs button {
-    font-size: 12px;
+    font-size:13px;
     min-height: 40px;
   }
   .reg-actions,
@@ -414,7 +414,7 @@
   overflow-wrap:anywhere;
 }
 .daily-row small { display:block; color:#536780; margin-top:4px; }
-.daily-date { color:#47607e; font-weight:600; font-size:12px; }
+.daily-date { color:#47607e; font-weight:600; font-size:13px; }
 .daily-dot { width:8px; height:8px; background:#9baabd; border-radius:50%; }
 .daily-dot.late { background:#ce4141; }
 .daily-dot.late ~ .daily-date {color:#b82e38;}

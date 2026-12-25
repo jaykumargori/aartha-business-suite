@@ -34,6 +34,7 @@ jobs:
       - run: node tests/cloud-license.cjs
       - run: node tests/cloud-mode.cjs
       - run: node --test tests/updates.test.cjs
+      - run: node --test tests/theme.test.cjs
       - name: Check desktop and mobile layouts
         run: |
           node tests/phone-layout.cjs
