@@ -322,8 +322,10 @@ require("./browser-ui.cjs")("registers", async function () {
     }
     show("crm");
     await Promise.resolve();
-    click("tbody button");
-    check($$("dialog .reg-tabs button").length === 6, "customer tabs");
+    const customer360 = $(".registers tbody button").find((button) => button.textContent.trim() === "View 360°");
+    check(!!customer360, "customer 360 action");
+    customer360.click();
+    check($("dialog .reg-tabs button").length === 6, "customer tabs");
     $('dialog [data-tab="5"]').click();
     check(
       $("dialog [aria-pressed=true]").textContent.includes("Payments"),
