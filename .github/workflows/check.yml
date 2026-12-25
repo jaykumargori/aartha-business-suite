@@ -36,6 +36,7 @@ jobs:
       - run: node --test tests/updates.test.cjs
       - name: Check desktop and mobile layouts
         run: |
+          node tests/phone-layout.cjs
           node tests/registers.cjs
           node tests/drawers.cjs
           node tests/settings-cards.cjs
