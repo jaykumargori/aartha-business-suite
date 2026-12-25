@@ -139,7 +139,7 @@ function sign(info) {
     info.releases[0].notes
       .map((n) => "- **" + n.kind + "** " + n.text.replace(/[<>@]/g, ""))
       .join("\n") +
-      "\n\nInternal release for macOS (Apple Silicon 13+ or Intel 12+, ad hoc signed), Windows x64 (unsigned) and Chrome (load unpacked). The app uses update.json for verification.\n",
+      "\n\nRelease for macOS (Apple Silicon 13+ or Intel 12+, ad hoc signed), Windows x64 (unsigned) and Chrome (load unpacked). The app uses update.json for verification.\n",
   );
 }
 if (require.main === module) {

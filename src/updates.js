@@ -2,7 +2,7 @@
   const { version, releases } = window.AARTHA_RELEASE;
   const desktop = window.desktop?.updates;
   const releasesUrl =
-    "https://github.com/jaykumargori/aartha-business-suite/releases/latest";
+    "https://github.com/jaykumargori/aartha-releases/releases/latest";
   const link =
     '<a href="' +
     releasesUrl +
@@ -80,7 +80,6 @@
     el.innerHTML = desktop
       ? `<label class="flexu splitu update-pref"><div><b>Check automatically</b><p class="dim">Check on startup. You decide when to install.</p></div><input type="checkbox" ${saved.auto === false ? "" : "checked"}></label>
  <div class="flexu splitu update-pref"><div><b>Update from files</b><p class="dim">Place update.json and the installer in the same folder, then select update.json.</p></div>${button("choose", "Choose update file")}</div>
- <div class="flexu splitu update-pref"><div><b>Private release access</b><p class="dim">Sign in to GitHub with repository access, then check again.</p></div><div class="flexu">${button("login", "Sign in")}${button("logout", "Sign out of GitHub")}</div></div>
  <div class="flexu splitu update-pref"><div><b>Recovery copies</b><p class="dim">Stored locally outside the application. Keep this folder private.</p></div>${button("backups", "Open folder")}</div>`
       : "<p>Chrome manages extension installation. For an unpacked copy, keep the same folder and extension ID.</p>";
     const auto = el.querySelector("input");
@@ -126,7 +125,7 @@
       : "Back up your data before replacing an unpacked extension. Extract the ZIP into the same folder, then reload in chrome://extensions. Do not uninstall.";
     const before = `<div class="pref-detail" id="updates"><button class="btn" data-pref="">← All settings</button>${pageHead("SYSTEM", "Software updates", "", desktop ? `<span id="updateInfo">${saved.last ? "Last checked · " + esc(new Date(saved.last).toLocaleString()) : ""}</span>${button("check", "Check for updates")}` : link)}
  <section id="updateHero"><div id="updateCore" class="flexu">${icon}<div class="copy" aria-live="polite"><div class="flag ${checked && !offer && !error ? "current" : ""}">${esc(status)}</div><h2>AARTHA ${esc(version)}${offer ? ' <span class="update-version">→</span> ' + esc(offer.version) : ""}</h2><p class="dim">${platform}</p>
- ${error ? `<p class="update-error">${esc(error)}</p>${window.AARTHA_ACCESS.isAdmin() ? button("login", "Sign in to GitHub") : ""}` : ""}</div>${action}</div><div class="flexu" id="updateSafety">${help}</div></section>`;
+ ${error ? `<p class="update-error">${esc(error)}</p>` : ""}</div>${action}</div><div class="flexu" id="updateSafety">${help}</div></section>`;
     return Registers.page(
       before,
       [
@@ -176,15 +175,6 @@
           error = "";
           refresh();
         }
-      }
-      if (action === "login") await desktop.login();
-      if (action === "logout") {
-        await desktop.logout();
-        offer = null;
-        checked = false;
-        error = "";
-        refresh();
-        toast("Signed out of the update service.");
       }
       if (action === "backups") await desktop.backups();
       if (action === "install" && offer) {

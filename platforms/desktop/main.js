@@ -121,7 +121,6 @@ else
           session: require("electron").session,
           dialog,
           shell,
-          BrowserWindow,
           guarded,
           windowFor: () => win,
           workspace: () => folder?.dir,
@@ -141,8 +140,6 @@ else
       for (const action of [
         "check",
         "choose",
-        "login",
-        "logout",
         "backups",
         "install",
       ])
