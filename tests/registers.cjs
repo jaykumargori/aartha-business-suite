@@ -322,7 +322,7 @@ require("./browser-ui.cjs")("registers", async function () {
     }
     show("crm");
     await Promise.resolve();
-    const customer360 = Array.from($(".registers tbody button")).find((button) => button.textContent.trim() === "View 360°");
+    const customer360 = Array.from(document.querySelectorAll(".registers tbody button")).find((button) => button.textContent.trim() === "View 360°");
     check(!!customer360, "customer 360 action");
     customer360.click();
     check($("dialog .reg-tabs button").length === 6, "customer tabs");
