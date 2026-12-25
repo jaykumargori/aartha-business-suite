@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+  <linearGradient id="hex" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17C9FF"/><stop offset=".48" stop-color="#178AF0"/><stop offset="1" stop-color="#1453B8"/></linearGradient>
+  <linearGradient id="face" x1="0" y1="0" x2="0.18" y2="1"><stop stop-color="#173B69"/><stop offset=".55" stop-color="#0B2346"/><stop offset="1" stop-color="#07172F"/></linearGradient>
+  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".52" stop-color="#ECF5FF"/><stop offset="1" stop-color="#AFC7E1"/></linearGradient>
+  <linearGradient id="swoosh" x1="0" y1="0" x2="1" y2=".2"><stop stop-color="#24D6FF"/><stop offset=".47" stop-color="#168EF5"/><stop offset="1" stop-color="#1457C7"/></linearGradient>
+  <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<!-- deep-blue shield with a luminous hexagonal edge -->
+<path d="M256 22 438 124 438 334 256 440 74 334 74 124Z" fill="url(#face)" stroke="url(#hex)" stroke-width="13" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M256 43 418 135 418 323 256 418 94 323 94 135Z" fill="none" stroke="#B8E9FF" stroke-opacity=".20" stroke-width="3"/>
+<!-- clean geometric A -->
+<path d="M143 340 239 112Q244 101 256 101H265Q277 101 282 112L378 340H321L260 190 199 340Z" fill="url(#silver)"/>
+<!-- A crossbar kept subtle so the swoosh remains the signature -->
+<path d="M216 278 256 195 296 278H267L256 255 245 278Z" fill="#102E56"/>
+<!-- forward-moving blue ribbon crossing the lower A -->
+<path d="M111 342C179 276 249 247 375 246C293 256 226 286 151 391L111 342Z" fill="url(#swoosh)"/>
+<path d="M123 335C193 277 261 254 354 249" fill="none" stroke="#A9F1FF" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+</svg>
