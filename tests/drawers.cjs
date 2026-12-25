@@ -178,6 +178,8 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
       layout("purchase choices");
       const dialog = $("dialog:modal");
       checkChoices(2)[index].click();
+      // The bill window reads the latest saved data before it opens.
+      for (let i = 0; i < 100 && !$(form); i++) await new Promise((r) => setTimeout(r, 10));
       check(
         dialog === $("dialog:modal") && $(form),
         "purchase handoff " + form,
@@ -223,12 +225,13 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
     closeModal();
     let saved;
     window.api = async (url, method, data) => {
+      if (url === "/api/bootstrap") return S.boot;
       saved = { url, method, data };
       return bill;
     };
     window.loadApp = async () => {};
     for (const kind of ["sale", "purchase"]) {
-      openTransaction(kind);
+      await openTransaction(kind);
       layout(kind);
       const itemSearch = $(".line-item-search");
       itemSearch.value = "Wid";
@@ -281,7 +284,7 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
       );
       check($("#postBillPaymentForm"), "payment handoff");
       closeModal();
-      openTransaction(kind, null, null, 1);
+      await openTransaction(kind, null, null, 1);
       layout(kind + " edit");
       check(
         $("#partySelect").value === "1" &&
@@ -300,7 +303,7 @@ require("./browser-ui.cjs")("drawers", async function checkDrawers() {
         "edit",
       );
     }
-    openTransaction("sale");
+    await openTransaction("sale");
     const partySearch = $("#partySearch");
     partySearch.value = "Sam";
     partySearch.dispatchEvent(new Event("input", { bubbles: true }));

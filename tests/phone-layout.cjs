@@ -82,7 +82,7 @@ require("./browser-ui.cjs")("phone-layout", async function () {
       fits("setting " + key);
     }
     for (const kind of ["sale", "purchase"]) {
-      openTransaction(kind);
+      await openTransaction(kind);
       fits(kind + " form", $("#modalBackdrop"));
       const small = [...$("#modalBackdrop").querySelectorAll("input:not([type=checkbox]),select,textarea")].find((el) => el.offsetHeight && parseFloat(getComputedStyle(el).fontSize) < 16);
       check(!small, kind + " form would zoom on iPhone: " + small?.name);

@@ -184,10 +184,16 @@ async function check(chrome, demo) {
     purchase_rate: 40,
     gst_percent: 18,
     hsn: "1234",
+    barcode: " 8901234 ",
   });
+  await assert.rejects(
+    db.api("/api/products", "POST", { name: "Same Barcode Item", barcode: "8901234" }),
+    /already assigned/,
+  );
   const immediateBoot = await db.api("/api/bootstrap");
   assert.ok(immediateBoot.data.vendors.some((x) => x.id === immediateVendor.id && x.name === "Immediate Vendor"));
   assert.equal(immediateBoot.data.products.find((x) => x.id === immediateProduct.id).stock, 7);
+  assert.equal(immediateBoot.data.products.find((x) => x.id === immediateProduct.id).barcode, "8901234");
   await db.api("/api/purchases", "POST", {
     vendor_id: immediateVendor.id,
     bill_type: "Non-GST",
