@@ -172,6 +172,19 @@ async function check(chrome, demo) {
   assert.equal((await db.api("/api/bootstrap")).data.customers.length, 1);
 
   assert.equal((await db.api("/api/bootstrap")).data.products.length, 3);
+  // Customers that already share a mobile number can still be corrected; taking another's number or name is refused.
+  const [shareA, shareB, other] = await Promise.all(
+    [["Share A", "9222222222"], ["Share B", "9222222222"], ["Other", "9333333333"]].map(([name, phone]) =>
+      db.api("/api/customers", "POST", { name, phone }),
+    ),
+  );
+  const edit = (id, body) => db.api("/api/customers/" + id, "PATCH", body);
+  await edit(shareB.id, { name: "Share B", phone: "92222 22222", address: "New address" });
+  assert.equal(db.getState().customers.find((x) => x.id === shareB.id).address, "New address");
+  await assert.rejects(edit(other.id, { phone: "92222 22222" }), /already has the same/);
+  await assert.rejects(edit(shareA.id, { name: "other" }), /already has the same/);
+  for (const { id } of [shareA, shareB, other])
+    db.getState().customers.splice(db.getState().customers.findIndex((x) => x.id === id), 1);
   const immediateVendor = await db.api("/api/vendors", "POST", {
     name: "Immediate Vendor",
     phone: "9111111111",

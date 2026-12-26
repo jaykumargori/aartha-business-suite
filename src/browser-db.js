@@ -1618,7 +1618,9 @@ if(method==='GET'&&path==='/api/reports/gst-summary')return gstSummary();
  if(!record)throw new Error((kind==='customers'?'Customer':'Vendor')+' not found.');
  const name=String(body.name??record.name??'').trim();if(!name)throw new Error('Name is required.');
  const phone=String(body.phone??record.phone??'').trim(),email=String(body.email??record.email??'').trim(),gstin=String(body.gstin??record.gstin??'').trim().toUpperCase();
-  const duplicate=state[kind].find(x=>Number(x.id)!==id&&((normalName(x.name)===normalName(name))||(gstin&&String(x.gstin||'').trim().toUpperCase()===gstin)||(phone&&String(x.phone||'').replace(/\D/g,'')===phone.replace(/\D/g,''))));
+  // Only details being changed are checked, so parties that already share a number can still be corrected.
+  const gst=v=>String(v||'').trim().toUpperCase(),digits=v=>String(v||'').replace(/\D/g,''),newName=normalName(name)!==normalName(record.name),newGstin=gstin&&gstin!==gst(record.gstin),newPhone=digits(phone)&&digits(phone)!==digits(record.phone);
+  const duplicate=state[kind].find(x=>Number(x.id)!==id&&((newName&&normalName(x.name)===normalName(name))||(newGstin&&gst(x.gstin)===gstin)||(newPhone&&digits(x.phone)===digits(phone))));
  if(duplicate)throw new Error('Another '+(kind==='customers'?'customer':'vendor')+' already has the same name, GSTIN or mobile number.');
  const before=structuredClone(record);
  Object.assign(record,{name,phone,email,gstin,state:String(body.state??record.state??'').trim(),address:String(body.address??record.address??'').trim(),contact_person:String(body.contact_person??record.contact_person??'').trim(),pan:String(body.pan??record.pan??'').trim().toUpperCase(),opening_balance:money(body.opening_balance??record.opening_balance??0),opening_side:body.opening_side==='Cr'?'Cr':body.opening_side==='Dr'?'Dr':record.opening_side||'Dr',updated_at:now()});

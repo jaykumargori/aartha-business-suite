@@ -41,6 +41,7 @@ jobs:
           node tests/registers.cjs
           node tests/drawers.cjs
           node tests/barcode.cjs
+          node tests/bill-keys.cjs
           node tests/settings-cards.cjs
           node tests/access.cjs
           node tests/updates.cjs
