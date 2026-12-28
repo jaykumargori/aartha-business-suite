@@ -1,0 +1,55 @@
+# Adds Mac apps that were built on our own Mac to a release that has only Windows and Chrome.
+# 1. Build and verify both apps from the released commit, then upload the two .dmg files to that release.
+# 2. Put the commit and both checksums below and push this branch. GitHub signs the update list.
+# This runs only from this branch, so it never starts a new release.
+name: Add Mac apps built on our Mac
+on:
+  push:
+    branches: [release/mac-files]
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_SHA: 29adee6c3ddf12eac53a4394dc7f08e85f76753c
+  ARM64_SHA256: ed3a942510cfd48d72e886074e57a763f51cdce658943db67d37c38582106ea1
+  X64_SHA256: d4eec3dd3f1e2b319c0e31302f075baf3018c62ffa7221a17df13c4f15b6de5a
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Collect and check the released files
+        run: |
+          set -euo pipefail
+          tag="main-${RELEASE_SHA}"
+          gh release download "$tag" --dir packages
+          cd packages
+          if grep -q 'AARTHA-macOS-arm64.dmg' update.json; then
+            echo "The Mac apps are already offered." && exit 1
+          fi
+          sha256sum -c SHA256SUMS.txt
+          echo "$ARM64_SHA256  AARTHA-macOS-arm64.dmg" | sha256sum -c -
+          echo "$X64_SHA256  AARTHA-macOS-x64.dmg" | sha256sum -c -
+      - name: Sign checksums and release notes
+        env:
+          UPDATE_KEY: ${{ secrets.AARTHA_UPDATE_SIGNING_KEY }}
+        run: node scripts/release.cjs sign
+      - name: Offer the Mac apps
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          tag="main-${RELEASE_SHA}"
+          sha256sum AARTHA-* > SHA256SUMS.txt
+          gh release upload "$tag" SHA256SUMS.txt --clobber
+          gh release upload "$tag" update.json --clobber
+          gh release edit "$tag" --notes-file ../notes.md
