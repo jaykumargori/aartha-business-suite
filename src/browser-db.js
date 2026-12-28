@@ -1614,6 +1614,7 @@ if(method==='POST'&&path==='/api/vouchers/manual'){const r=manualVoucher(body);a
 if(method==='GET'&&path==='/api/reports/trial-balance')return ledgerTrialBalance();
 if(method==='GET'&&path==='/api/reports/gst-summary')return gstSummary();
  if(method==='PATCH'&&/^\/api\/(customers|vendors)\/\d+$/.test(path)){
+  requireAdminAccess();
   const m=path.match(/^\/api\/(customers|vendors)\/(\d+)$/),kind=m[1],id=Number(m[2]),record=row(kind,id);
  if(!record)throw new Error((kind==='customers'?'Customer':'Vendor')+' not found.');
  const name=String(body.name??record.name??'').trim();if(!name)throw new Error('Name is required.');
