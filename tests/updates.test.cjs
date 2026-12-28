@@ -13,7 +13,7 @@ const {
   digest,
   parseManifest,
 } = require("../platforms/desktop/updates");
-const { next } = require("../scripts/release.cjs");
+const { next, collect } = require("../scripts/release.cjs");
 const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
 const installer = Buffer.from("sample installer");
 const asset = { size: installer.length, sha256: digest(installer) };
@@ -313,5 +313,28 @@ test("CI stamps all clients and signs the same release with a matching key", asy
   assert.match(await read("notes.md"), /Preserve totals/);
   assert.ok(
     (await read("src/release.js")).includes(JSON.stringify(info.releases)),
+  );
+});
+
+test("Windows and Chrome can be released before the Mac apps", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "aartha-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const add = (name) => fs.writeFile(path.join(root, name), name);
+  await add("AARTHA-Chrome.zip");
+  assert.throws(() => collect(root), /AARTHA-Windows-x64\.exe/);
+  await add("AARTHA-Windows-x64.exe");
+  const first = collect(root);
+  assert.deepEqual(Object.keys(first), [
+    "AARTHA-Windows-x64.exe",
+    "AARTHA-Chrome.zip",
+  ]);
+  await add("AARTHA-macOS-arm64.dmg");
+  assert.throws(() => collect(root), /AARTHA-macOS-x64\.dmg/);
+  await add("AARTHA-macOS-x64.dmg");
+  const all = collect(root);
+  assert.equal(Object.keys(all).length, 4);
+  assert.deepEqual(
+    all["AARTHA-Windows-x64.exe"],
+    first["AARTHA-Windows-x64.exe"],
   );
 });

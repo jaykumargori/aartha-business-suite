@@ -100,20 +100,27 @@ function stamp(info) {
       ),
   );
 }
-function sign(info) {
+const macs = ["AARTHA-macOS-arm64.dmg", "AARTHA-macOS-x64.dmg"];
+// Windows and Chrome are always required. The Mac apps join later, always both together.
+function collect(folder) {
   const assets = {};
+  const withMac = macs.some((name) => fs.existsSync(folder + "/" + name));
   for (const name of [
-    "AARTHA-macOS-arm64.dmg",
-    "AARTHA-macOS-x64.dmg",
+    ...(withMac ? macs : []),
     "AARTHA-Windows-x64.exe",
     "AARTHA-Chrome.zip",
   ]) {
-    const bytes = fs.readFileSync("packages/" + name);
+    const bytes = fs.readFileSync(folder + "/" + name);
+    if (!bytes.length) throw Error("Empty release file: " + name);
     assets[name] = {
       size: bytes.length,
       sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
     };
   }
+  return assets;
+}
+function sign(info) {
+  const assets = collect("packages");
   const payload = JSON.stringify({ ...info, assets });
   const privateKey = crypto.createPrivateKey({
     key: Buffer.from(process.env.UPDATE_KEY, "base64"),
@@ -139,6 +146,9 @@ function sign(info) {
     info.releases[0].notes
       .map((n) => "- **" + n.kind + "** " + n.text.replace(/[<>@]/g, ""))
       .join("\n") +
+      (assets[macs[0]]
+        ? ""
+        : "\n\nThe Mac installers are still being built and will be added here.") +
       "\n\nInternal release for macOS (Apple Silicon 13+ or Intel 12+, ad hoc signed), Windows x64 (unsigned) and Chrome (load unpacked). The app uses update.json for verification.\n",
   );
 }
@@ -148,4 +158,4 @@ if (require.main === module) {
   else stamp(info);
   console.log(info.version);
 }
-module.exports = { next, stamp, generate };
+module.exports = { next, stamp, generate, collect };
