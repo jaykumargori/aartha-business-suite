@@ -67,14 +67,6 @@ jobs:
             runner: windows-2025
             build: windows
             file: 'AARTHA Setup *.exe'
-          - target: mac
-            runner: macos-15
-            build: mac
-            file: '*-arm64.dmg'
-          - target: mac-intel
-            runner: macos-15
-            build: mac-intel
-            file: '*-x64.dmg'
     runs-on: ${{ matrix.runner }}
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -101,6 +93,41 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
+  # GitHub often has no free Mac, so Windows and Chrome are released without waiting for this job.
+  # One job builds both Mac apps, so a release needs one Mac instead of two.
+  package-mac:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: node scripts/release.cjs
+      - run: npm ci
+      - run: npm run build:mac
+      - run: npm run build:mac-intel
+      - run: npm run verify -- mac mac-intel
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-mac
+          path: |
+            dist/*-arm64.dmg
+            dist/*-x64.dmg
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+
   release:
     needs: package
     runs-on: ubuntu-latest
@@ -114,7 +141,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: bundle-*
+          pattern: bundle-{chrome,windows}
           merge-multiple: true
           path: packages
       - name: Sign checksums and release notes
@@ -122,13 +149,11 @@ jobs:
         env:
           UPDATE_KEY: ${{ secrets.AARTHA_UPDATE_SIGNING_KEY }}
         run: |
-          mv packages/*-arm64.dmg packages/AARTHA-macOS-arm64.dmg
-          mv packages/*-x64.dmg packages/AARTHA-macOS-x64.dmg
           mv packages/*.exe packages/AARTHA-Windows-x64.exe
           mv packages/*-chrome.zip packages/AARTHA-Chrome.zip
           version=$(node scripts/release.cjs sign)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Publish one complete private release
+      - name: Publish Windows and Chrome
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,8 +163,6 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           tag="main-${GITHUB_SHA}"
-          images=(*.dmg)
-          [[ ${#images[@]} == 2 && -s AARTHA-macOS-arm64.dmg && -s AARTHA-macOS-x64.dmg ]] || exit 1
           for ext in exe zip; do
             files=(*."$ext")
             [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || exit 1
@@ -160,8 +183,61 @@ jobs:
           fi
           echo "[Download this build](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
 
+  # Adds the Mac apps to the same release once they are built.
+  release-mac:
+    needs: [release, package-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: bundle-mac
+          path: packages
+      - name: Collect the published files
+        id: published
+        run: |
+          mv packages/*-arm64.dmg packages/AARTHA-macOS-arm64.dmg
+          mv packages/*-x64.dmg packages/AARTHA-macOS-x64.dmg
+          mkdir published
+          gh release download "main-${GITHUB_SHA}" --dir published \
+            -p AARTHA-Windows-x64.exe -p AARTHA-Chrome.zip -p SHA256SUMS.txt -p update.json
+          # A retry must never replace Mac apps that are already offered.
+          if grep -q 'AARTHA-macOS-arm64.dmg' published/update.json; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          (cd published && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          mv published/AARTHA-* packages/
+      - name: Sign checksums and release notes
+        if: steps.published.outputs.done != 'true'
+        env:
+          UPDATE_KEY: ${{ secrets.AARTHA_UPDATE_SIGNING_KEY }}
+        run: node scripts/release.cjs sign
+      - name: Add the Mac apps
+        if: steps.published.outputs.done != 'true'
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          tag="main-${GITHUB_SHA}"
+          [[ -s AARTHA-macOS-arm64.dmg && -s AARTHA-macOS-x64.dmg ]]
+          sha256sum AARTHA-* > SHA256SUMS.txt
+          # The signed list goes last, so apps are never offered a file that is not there yet.
+          gh release upload "$tag" AARTHA-macOS-arm64.dmg AARTHA-macOS-x64.dmg --clobber
+          gh release upload "$tag" SHA256SUMS.txt --clobber
+          gh release upload "$tag" update.json --clobber
+          gh release edit "$tag" --notes-file ../notes.md
+
   cleanup:
-    needs: release
+    needs: release-mac
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:

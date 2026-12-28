@@ -302,6 +302,10 @@ async function setup({
     const info = parseManifest(bytes, key);
     if (!newer(info.version, current)) return null;
     const asset = info.assets[platform];
+    if (!asset && platform.endsWith(".dmg"))
+      throw Error(
+        `The Mac installer for version ${info.version} is still being prepared. Check again later.`,
+      );
     if (!asset || !/^[a-f0-9]{64}$/.test(asset.sha256))
       throw Error("No verified installer for this device.");
     offer = { ...info, asset, local };
