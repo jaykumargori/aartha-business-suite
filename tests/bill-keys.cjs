@@ -84,6 +84,39 @@ require("./browser-ui.cjs")("bill-keys", async function () {
     const items = () => $$("#lineRows tr").map((r) => r.querySelector(".line-product").value).join(" ");
     const clean = (message) => check(!errors.length, message + " showed: " + errors);
 
+    // Customers and vendors share id numbers, so each bill must show names from its own list.
+    {
+      const saved = S.boot;
+      const party = (id, name, gstin = "") => ({ id, name, gstin, phone: "", email: "", state: "Gujarat", address: "" });
+      S.boot = structuredClone(saved);
+      S.boot.data.customers = [party(1, "Anil"), party(2, "Bela"), party(3, "Bagchi", "24ABCDE1234F1Z5")];
+      S.boot.data.vendors = [party(1, "Zed Traders"), party(2, "Guman Steel", "24ABCDE1234F1Z5"), party(3, "Guman Pipes"), party(4, "Only Vendor")];
+      const names = () => [...$("#partySelect").options].slice(1).filter((o) => !o.hidden).map((o) => o.textContent).join("|");
+      const change = (id, value) => {
+        $(id).value = value;
+        $(id).dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      await openTransaction("purchase");
+      change("#billType", "GST");
+      check(names() === "Zed Traders|Guman Steel · 24ABCDE1234F1Z5|Guman Pipes|Only Vendor", "purchase lists vendors: " + names());
+      $("#partySearch").focus();
+      type("guman");
+      check(names() === "Guman Steel · 24ABCDE1234F1Z5|Guman Pipes", "vendor search shows its matches: " + names());
+      change("#billType", "Non-GST");
+      type("");
+      check(names() === "Zed Traders|Guman Steel|Guman Pipes|Only Vendor", "Non-GST search hides GSTIN: " + names());
+      change("#partySelect", "2");
+      check($("#newPartyName").readOnly, "chosen vendor details are locked");
+      type("brand new vendor");
+      check(!$("#partySelect").value && !$("#newPartyName").readOnly && !$("#newPartyName").closest(".field").hidden, "a new vendor can be added after a search with no match");
+      closeModal();
+      await openTransaction("sale");
+      change("#billType", "GST");
+      check(names() === "Anil|Bela|Bagchi · 24ABCDE1234F1Z5", "sale lists customers: " + names());
+      closeModal();
+      S.boot = saved;
+    }
+
     for (const kind of ["sale", "purchase"]) {
       await openTransaction(kind);
       // Party search: arrows choose among the matches and Enter keeps the choice.
