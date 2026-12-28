@@ -91,6 +91,8 @@ require("./browser-ui.cjs")("bill-keys", async function () {
       press("Enter");
       check(document.activeElement.id === "partySearch", "bill number goes to party search");
       type("bharat");
+      check($("#partySelect").options.length === 3, "party search renders only matching options");
+      check([...$("#partySelect").options].some((o) => o.textContent.includes("Bharat Tools")), "matching vendor remains selectable");
       press("ArrowDown");
       press("ArrowDown");
       check($("#partySelect").value === "3", "arrow chooses party");
