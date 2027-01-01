@@ -322,6 +322,17 @@ async function run() {
     companies = await db.api("/api/companies");
     assert.equal(companies.companies.length, 1);
 
+    // A customer with a quotation is kept: ids are reused, so the next new customer would inherit that quotation.
+    const quoted = await db.api("/api/customers", "POST", { name: "Quoted" });
+    const quote = await db.api("/api/quotations", "POST", { customer_id: quoted.id, items: [{ description: "Pump", qty: 1, rate: 10 }] });
+    const remove = (table, id) => db.api("/api/admin/delete-entry", "POST", { table, id, reason: "Duplicate entry" });
+    const savedCustomer = () => server.companies.get("company-1").data.customers.some((c) => c.id === quoted.id);
+    await assert.rejects(() => remove("customers", quoted.id), /linked invoices, quotations/);
+    assert.equal(savedCustomer(), true, "customer with a quotation kept");
+    await remove("quotations", quote.id);
+    await remove("customers", quoted.id);
+    assert.equal(savedCustomer(), false, "customer deleted once its quotation is gone");
+
     // Logout clears token and blocks bootstrap; login restores the saved workspace.
     await db.api("/api/cloud/logout", "POST", {});
     assert.equal(localStore.get("aartha:cloud-connection"), undefined, "cloud token cleared on logout");
