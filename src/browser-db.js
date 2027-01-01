@@ -1460,7 +1460,7 @@ function adminDeleteEntry(table,id,reason=''){
    if((state.service_job_parts||[]).some(x=>Number(x.job_id)===n))throw new Error('This job has parts consumed and stock/accounting entries. Reverse the part consumption first, then delete the job.');
    state.service_job_events=(state.service_job_events||[]).filter(x=>Number(x.job_id)!==n);
   }else if(table==='customers'){
-   if(Number(rec.opening_balance||0)>.009||(state.sales||[]).some(x=>Number(x.customer_id)===n)||(state.service_jobs||[]).some(x=>Number(x.customer_id)===n)||(state.challans||[]).some(x=>Number(x.party_id)===n&&x.direction==='Outward'))throw new Error('This customer has an opening balance or linked invoices, service jobs or challans. Keep the party master for historical records.');
+   if(Number(rec.opening_balance||0)>.009||(state.sales||[]).some(x=>Number(x.customer_id)===n)||(state.quotations||[]).some(x=>Number(x.customer_id)===n)||(state.service_jobs||[]).some(x=>Number(x.customer_id)===n)||(state.challans||[]).some(x=>Number(x.party_id)===n&&x.direction==='Outward'))throw new Error('This customer has an opening balance or linked invoices, quotations, service jobs or challans. Keep the party master for historical records.');
   }else if(table==='vendors'){
    if(Number(rec.opening_balance||0)>.009||(state.purchases||[]).some(x=>Number(x.vendor_id)===n)||(state.challans||[]).some(x=>Number(x.party_id)===n&&x.direction==='Inward'))throw new Error('This vendor has an opening balance or linked purchase bills/challans. Keep the party master for historical records.');
   }else if(table==='products'){
