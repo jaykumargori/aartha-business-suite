@@ -60,6 +60,8 @@ module.exports = function runUI(name, test, setup, phoneWidths) {
         fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(a, b));
       };
       replace("app.js", /^init\(\);/m, "");
+      // Only tests/cloud-license.cjs is about the license. Never ask the live server here.
+      replace("browser-db.js", "async function getLicenseStatus(){", "async function getLicenseStatus(){if(!cloudRequested())return {state:'active',label:'Active'};");
       replace(
         "index.html",
         "</body>",

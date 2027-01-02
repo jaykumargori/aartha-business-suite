@@ -11,7 +11,7 @@ const fs = require("node:fs/promises"),
   path = require("node:path"),
   { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
-const { createCloudLicenseManager, createLicenseStateSealer } = require(path.join(
+const { createCloudLicenseManager, createLicenseStateSealer, readDeviceId } = require(path.join(
   __dirname,
   "cloud-license.js",
 ));
@@ -83,6 +83,8 @@ else
       appVersion: "1.3.0",
       stateDir: app.getPath("userData"),
       edition: "Business Suite",
+      deviceId: readDeviceId(),
+      autoTrial: false,
       sealer: sealer || undefined,
       markerDir: sealer ? markerDir : undefined,
     });
@@ -103,6 +105,11 @@ else
     guarded("license:status", () => license.getStatus());
     guarded("license:enroll", async (code, extra) => {
       const result = await license.enroll(code, cleanLicenseExtra(extra));
+      publishLicense(result);
+      return result;
+    });
+    guarded("license:trial", async () => {
+      const result = await license.startTrial();
       publishLicense(result);
       return result;
     });

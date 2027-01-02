@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("desktop", {
     info: () => ipcRenderer.invoke("license:info"),
     status: () => ipcRenderer.invoke("license:status"),
     enroll: (code, extra) => ipcRenderer.invoke("license:enroll", code, extra),
+    startTrial: () => ipcRenderer.invoke("license:trial"),
     sync: (event, extra) =>
       ipcRenderer.invoke("license:sync", event, extra),
     onChanged: (fn) => {

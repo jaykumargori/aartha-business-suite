@@ -46,6 +46,10 @@ require("./browser-ui.cjs")("license-login", async function () {
     check($("#setupForm") && $("#authLicenseSync"), "setup offers reactivation and renewal check");
     await submit("AAR-1234-5678-9012");
     check(calls[0][0] === "/api/license/central/enroll" && calls[0][1].code === "AAR-1234-5678-9012", "activation code route");
+    // A browser without a license: a code is needed, and no trial is offered.
+    license = { state: "unlicensed", label: "Not activated", locked: true, enrolled: false, source: "central", reason: "Enter the activation code issued by AARTHA to start making changes.", installation_id: "install-1234" };
+    showLogin(await status());
+    check($("#authLicense").textContent.includes("Enter the activation code") && $("#authLicenseForm [type=submit]").textContent === "Activate license" && !$("#authLicenseSync"), "new browser needs a code");
     license = { state: "trial", label: "7-day trial" };
     showLogin(await status());
     check(!$("#authLicenseForm"), "hidden while license works");

@@ -4,7 +4,11 @@ const fs = require("fs"),
   path = require("path");
 
 const os = require("node:os");
-const src = (name) => fs.readFileSync(name, "utf8");
+// Licensing is covered by tests/cloud-license.cjs; here it is switched off in the loaded copy.
+const src = (name) =>
+  fs
+    .readFileSync(name, "utf8")
+    .replace("async function getLicenseStatus(){", "async function getLicenseStatus(){if(!cloudRequested())return {state:'active',label:'Active'};");
 let dir, chromeHandle;
 async function start(chrome = false) {
   const handlers = {},
