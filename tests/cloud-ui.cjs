@@ -155,6 +155,36 @@ async function checkCloudUI() {
       S.boot.data.customers.some((c) => c.name === "Acme Traders"),
       "cloud customer loaded",
     );
+    // Cloud makes no recovery backup, so its delete messages must not promise one.
+    const openText = (open) => {
+      open();
+      const text = $("#modalRoot").textContent.replace(/\s+/g, " ");
+      closeModal();
+      return text;
+    };
+    const cloudInfo = S.boot.cloud;
+    let party = openText(() => deleteParty("customer", 1));
+    check(
+      party.includes("AARTHA Cloud does not create a recovery backup") &&
+        !party.includes("A recovery backup will be created first"),
+      "cloud party delete says no backup is made",
+    );
+    let company = openText(openCompanyDeletion);
+    check(
+      company.includes("No backup is created.") &&
+        !company.includes("Back up and delete") &&
+        !company.includes("A verified .aartha backup will remain"),
+      "cloud company delete says no backup is made",
+    );
+    S.boot.cloud = null;
+    party = openText(() => deleteParty("customer", 1));
+    company = openText(openCompanyDeletion);
+    S.boot.cloud = cloudInfo;
+    check(
+      party.includes("A recovery backup will be created first") &&
+        company.includes("Back up and delete"),
+      "local delete messages keep their backup promise",
+    );
     setPage("settings");
     document.querySelector('[data-pref="folder"]').click();
     check(

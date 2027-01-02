@@ -2,6 +2,15 @@
 @media(max-width:1100px){
   .dash-grid>*,.bottom-grid>*,.section-grid>*,.chart-bars,.chart-bar-wrap{min-width:0}
 }
+/* Beside the sidebar, the top bar shrinks instead of widening the page. */
+@media(min-width:761px) and (max-width:1240px){
+  .topbar{gap:10px;padding:0 16px}
+  .topbar-right{flex:1 1 0;justify-content:flex-end}
+  .breadcrumb{flex:0 1 auto;min-width:0}
+  .breadcrumb>span,.breadcrumb>b{display:none}
+  .breadcrumb strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .global-search-wrap{flex:1 1 0;width:0;min-width:100px;max-width:310px}
+}
 @media(max-width:760px){
   /* Row 1: menu, page name, backup, logout. Row 2: period and search. */
   .topbar{height:auto;flex-wrap:wrap;justify-content:flex-start;gap:8px;padding:8px 14px}

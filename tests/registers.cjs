@@ -14,7 +14,7 @@ require("./browser-ui.cjs")("registers", async function () {
       loans: 1,
       investments: 2,
       accounts: 2,
-      attendance: 2,
+      attendance: 3,
       tasks: 1,
       insurance: 1,
       mediclaim: 1,
@@ -66,7 +66,9 @@ require("./browser-ui.cjs")("registers", async function () {
       for (let i = 0; i < n; i++) {
         if (n > 1) click('[data-tab="' + i + '"]');
         check(
-          $(".reg-empty") && $(".registers [data-export]").disabled,
+          p === "attendance" && i === 0
+            ? $(".att-empty")
+            : $(".reg-empty") && $(".registers [data-export]").disabled,
           "empty",
         );
         const el = $(".registers");
@@ -311,7 +313,7 @@ require("./browser-ui.cjs")("registers", async function () {
       show(p);
       for (let i = 0; i < n; i++) {
         if (n > 1) click('[data-tab="' + i + '"]');
-        if ($(".reg-empty")) continue;
+        if ($(".reg-empty") || $(".att-register")) continue;
         check(
           $$(".registers tbody tr:first-child td").length ===
             $$(".registers th").length,
@@ -364,7 +366,7 @@ require("./browser-ui.cjs")("registers", async function () {
       },
     ];
     show("attendance");
-    click('[data-tab="1"]');
+    click('[data-tab="2"]');
     const editAttendance = $(".registers tbody .btn");
     check(editAttendance && editAttendance.textContent === "Edit", "edit attendance");
     editAttendance.click();

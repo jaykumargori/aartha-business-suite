@@ -375,6 +375,17 @@ async function check(chrome, demo) {
       date: "2026-02-07",
       status: "Present",
     });
+    // The monthly grid sends only a status; times and notes must stay.
+    await db.api("/api/attendance", "POST", {
+      employee_id: employee.id,
+      date: "2026-02-06",
+      status: "Absent",
+    });
+    const gridEdit = db.getState().attendance.find((x) => x.id === attendanceRow.id);
+    assert.deepEqual(
+      [gridEdit.status, gridEdit.check_in, gridEdit.check_out, gridEdit.notes],
+      ["Absent", "09:30", "13:30", "Edited entry"],
+    );
     await assert.rejects(
       db.api("/api/attendance/" + attendanceRow.id, "PATCH", {
         employee_id: employee.id,
