@@ -1,0 +1,96 @@
+name: AARTHA Stress Test
+on:
+  workflow_dispatch:
+    inputs:
+      invoice_count:
+        description: Synthetic sales invoice count (maximum 100000)
+        required: true
+        default: '100000'
+        type: choice
+        options: ['10000', '25000', '50000', '100000']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INVOICE_COUNT: ${{ github.event.inputs.invoice_count || '100000' }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run functional test suite
+        id: functional
+        continue-on-error: true
+        run: npm test
+      - name: Run selected invoice volume benchmark
+        id: benchmark
+        continue-on-error: true
+        run: node tests/perf.cjs --invoices="$INVOICE_COUNT" --json=stress-results.json
+      - name: Build dashboard report
+        if: always()
+        env:
+          FUNCTIONAL_OUTCOME: ${{ steps.functional.outcome }}
+          BENCHMARK_OUTCOME: ${{ steps.benchmark.outcome }}
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          let perf = {};
+          try { perf = JSON.parse(fs.readFileSync('stress-results.json', 'utf8')).rows?.at(-1) || {}; } catch {}
+          const functional = process.env.FUNCTIONAL_OUTCOME === 'success' ? 'PASS' : 'FAIL';
+          const benchmark = process.env.BENCHMARK_OUTCOME === 'success' ? 'PASS' : 'FAIL';
+          const metrics = {};
+          for (const k of ['invoices','startup_ms','login_ms','bootstrap_ms','bootstrap_warm_ms','save_ms','backup_ms','recovery_snapshot_ms','heap_used_mb','rss_mb','input_bytes','backup_bytes']) {
+            if (perf[k] !== undefined) metrics[k] = k.endsWith('_bytes') ? (perf[k] / 1048576).toFixed(2) + ' MB' : perf[k];
+          }
+          const report = {
+            generated_at: new Date().toISOString(),
+            overall: functional === 'PASS' && benchmark === 'PASS' ? 'PASS' : 'FAIL',
+            functional: { status: functional, summary: 'npm test · existing functional coverage' },
+            benchmark: { status: benchmark, summary: `tests/perf.cjs · ${perf.invoices || process.env.INVOICE_COUNT || 'selected'} synthetic sales invoices`, metrics }
+          };
+          fs.writeFileSync('report.json', JSON.stringify(report, null, 2));
+          NODE
+      - name: Prepare dashboard bundle
+        if: always()
+        run: |
+          mkdir -p dashboard
+          cp report.json dashboard/report.json
+          # Browsers block a page opened from disk from reading report.json, so put the report in the page.
+          node -e '
+            const fs = require("fs"), page = fs.readFileSync("tests/stress-dashboard.html", "utf8"), slot = "/*REPORT*/null";
+            if (!page.includes(slot)) throw Error("Report slot missing from dashboard");
+            const report = fs.readFileSync("report.json", "utf8").replaceAll("<", "\\u003c");
+            fs.writeFileSync("dashboard/index.html", page.replace(slot, () => report));
+          '
+      - name: Upload viewable dashboard and report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: aartha-stress-dashboard
+          path: |
+            dashboard/
+          retention-days: 14
+      - name: Add result link to run summary
+        if: always()
+        run: |
+          echo "## AARTHA Stress Test" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the **aartha-stress-dashboard** artifact, extract it, and open index.html." >> "$GITHUB_STEP_SUMMARY"
+          echo "Volume benchmark: $INVOICE_COUNT synthetic sales invoices. Other modules are covered only by the existing functional suite, not yet 100K each." >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail workflow if a test failed
+        if: always()
+        env:
+          FUNCTIONAL_OUTCOME: ${{ steps.functional.outcome }}
+          BENCHMARK_OUTCOME: ${{ steps.benchmark.outcome }}
+        run: test "$FUNCTIONAL_OUTCOME" = success && test "$BENCHMARK_OUTCOME" = success
