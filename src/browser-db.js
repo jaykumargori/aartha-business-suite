@@ -2,6 +2,8 @@
    No Python server, no external network, no third-party libraries. */
 (function(){
 'use strict';
+// Set only inside the AARTHA Cloud server, which runs this file for staff (see cloudStaffAction).
+const SERVER=(typeof window!=='undefined'&&window.AARTHA_SERVER)||null;
 const DB_NAME='AARTHA_CHROME_LOCAL'; const DB_VERSION=1; const STORE='records';
 let idb=null, state=null, dirHandle=null, sessionUser=null, saveQueue=Promise.resolve(), useLocalStorage=false, lastSafetyBackupAt=0, licenseRecord=null, companyRegistry=[], activeCompanyId='company-1', activeDataFileName='AARTHA_DATA.json';
 let cloudSession=null, cloudModeActive=false, cloudBootError=null, cloudRevisions={};
@@ -108,9 +110,10 @@ function requireAdminAccess(){if(!sessionUser||!isAdminRole(sessionUser.role))th
 function auditAccessChange(action,before,after,reason=''){
  push('audit_logs',{entity_type:'access_control',entity_id:0,action,reason:String(reason||''),before:structuredClone(before||{}),after:structuredClone(after||{}),changed_by:sessionUser?.display_name||sessionUser?.username||'User',changed_at:now()});
 }
+const TABLE_MODULES={sales:'sales',purchases:'purchases',quotations:'quotations',expenses:'expenses',loans:'loans',loan_schedule:'loans',loan_payments:'loans',investments:'investments',investment_flows:'investments',service_jobs:'service',service_job_parts:'service',service_job_events:'service',products:'inventory',serials:'inventory',stock_movements:'inventory',inventory_adjustments:'inventory',customers:'crm',vendors:'crm',employees:'attendance',attendance:'attendance',tasks:'tasks',accounts:'accounts',account_groups:'accounts',journal_entries:'accounts',journal_lines:'accounts'};
 function moduleForApi(path,body={}){
  if(path==='/api/admin/delete-entry'){
-  const t=String(body.table||'');if(t==='policies'){const p=row('policies',Number(body.id));return String(p?.policy_type||'').toLowerCase().includes('mediclaim')?'mediclaim':'insurance'}return ({sales:'sales',purchases:'purchases',quotations:'quotations',expenses:'expenses',loans:'loans',loan_schedule:'loans',loan_payments:'loans',investments:'investments',investment_flows:'investments',service_jobs:'service',service_job_parts:'service',service_job_events:'service',products:'inventory',serials:'inventory',stock_movements:'inventory',inventory_adjustments:'inventory',customers:'crm',vendors:'crm',employees:'attendance',attendance:'attendance',tasks:'tasks',accounts:'accounts',account_groups:'accounts',journal_entries:'accounts',journal_lines:'accounts'})[t]||null;
+  const t=String(body.table||'');if(t==='policies'){const p=row('policies',Number(body.id));return String(p?.policy_type||'').toLowerCase().includes('mediclaim')?'mediclaim':'insurance'}return TABLE_MODULES[t]||null;
  }
  if(path==='/api/import-csv')return body.kind==='products'?'inventory':'crm';
  if(path==='/api/reminders/action'){const k=String(body.key||'');if(k.startsWith('policy:')){const id=Number(k.split(':')[1]||0),p=row('policies',id);return String(p?.policy_type||'').toLowerCase().includes('mediclaim')?'mediclaim':'insurance'}return k.startsWith('emi:')?'loans':k.startsWith('receivable:')?'sales':'tasks'}
@@ -147,8 +150,10 @@ function enforceModuleApiAccess(path,method,body){
  const action=actionForApi(method,path);
  if(!userCanAccess(sessionUser,module,action))throw new Error('Access denied: '+module+' · '+action+' permission is not enabled for your account.');if(method==='PATCH'&&body?.approval_status!==undefined&&!userCanAccess(sessionUser,module,'approve'))throw new Error('Access denied: '+module+' · approve permission is not enabled for your account.');
 }
-function userBootData(){
- const d=bootData(),can=m=>userCanAccess(sessionUser,m,'view');
+function userBootData(){return limitToAccess(bootData())}
+// What the signed-in person may see. The Cloud server sends staff only this much.
+function limitToAccess(d){
+ const can=m=>userCanAccess(sessionUser,m,'view');
  if(!can('sales')){d.sales=[];d.sale_items=[];d.recent_sales=[]}
  if(!can('purchases')){d.purchases=[];d.purchase_items=[];d.recent_purchases=[]}
  if(!can('quotations')){d.quotations=[];d.quotation_items=[]}
@@ -172,13 +177,15 @@ function userBootData(){
  }
  if(!can('sales')&&!can('purchases'))d.payments=[];
  if(!isAdminRole(sessionUser?.role))d.users=[];
- if(!isAdminRole(sessionUser?.role))d.audit_logs=(d.audit_logs||[]).filter(x=>x.entity_type!=='access_control');
+ if(!can('data')){d.tally_import_log=[];d.tally_imported_vouchers=[]}
+ // Change history holds copies of the records, so it follows the same rules.
+ if(!isAdminRole(sessionUser?.role))d.audit_logs=(d.audit_logs||[]).filter(x=>{const m={sale:'sales',purchase:'purchases'}[x.entity_type]||TABLE_MODULES[x.entity_type]||(x.entity_type==='policies'?'insurance':'');return m&&can(m)&&(m!=='insurance'||can('mediclaim'))});
  return d;
 }
 const key='workspace';
 const tables=['customers','vendors','products','sales','sale_items','purchases','purchase_items','payments','serials','stock_movements','quotations','quotation_items','expenses','loans','loan_schedule','loan_payments','investments','investment_flows','employees','attendance','tasks','policies','service_jobs','accounts','account_groups','journal_entries','journal_lines','tally_import_log','tally_imported_vouchers','reminder_actions','challans','users','service_job_events','service_job_parts','inventory_adjustments','audit_logs'];
 const money=n=>Math.round((Number(n)||0)*100)/100;
-const isoToday=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const isoToday=()=>{if(SERVER?.today)return SERVER.today;const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const now=()=>new Date().toISOString();
 const STATE_CODES={'jammu and kashmir':'01','himachal pradesh':'02','punjab':'03','chandigarh':'04','uttarakhand':'05','haryana':'06','delhi':'07','rajasthan':'08','uttar pradesh':'09','bihar':'10','sikkim':'11','arunachal pradesh':'12','nagaland':'13','manipur':'14','mizoram':'15','tripura':'16','meghalaya':'17','assam':'18','west bengal':'19','jharkhand':'20','odisha':'21','orissa':'21','chhattisgarh':'22','madhya pradesh':'23','gujarat':'24','dadra and nagar haveli and daman and diu':'26','maharashtra':'27','andhra pradesh':'37','karnataka':'29','goa':'30','lakshadweep':'31','kerala':'32','tamil nadu':'33','puducherry':'34','andaman and nicobar islands':'35','telangana':'36','ladakh':'38','other territory':'97','foreign country':'96'};
 function stateCode(value,gstin=''){const g=String(gstin||'').trim();if(/^\d{2}/.test(g))return g.slice(0,2);const v=String(value||'').trim().toLowerCase().replace(/\s+/g,' ');if(/^\d{2}$/.test(v))return v;return STATE_CODES[v]||'';}
@@ -212,6 +219,7 @@ const clientId=(globalThis.crypto?.randomUUID?.()||('tab-'+Date.now()+'-'+Math.r
 const changeChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('aartha-workspace-live-v1'):null;
 function announceChange(){try{changeChannel?.postMessage({type:'workspace-updated',source:clientId,revision:Number(state?.revision||0),updated_at:state?.updated_at||now()})}catch(e){console.warn('AARTHA live update notification unavailable:',e)}}
 async function persist(){state.updated_at=now();state.revision=Number(state.revision||0)+1;
+ if(SERVER){SERVER.saved=true;return null}
  if(cloudRequested()){await cloudPersist();markCommitted(null,state);migrationDirty=false;announceChange();return null}
  // Computer folder is primary; each company has a separate database file.
  const json=JSON.stringify(state);
@@ -530,6 +538,46 @@ async function cloudLogout(){
  cloudRevisions={};companyRegistry=[];activeCompanyId='company-1';activeDataFileName='AARTHA_CLOUD.json';setState(fresh());
  return {ok:true};
 }
+// Staff get only what they may see, so they cannot save the whole company.
+// Their changes are sent as actions; the server checks them and runs them on the full data.
+const NO_STAFF_ACTIONS=Symbol();
+const cloudStaff=()=>!SERVER&&cloudModeActive&&!isAdminRole(sessionUser?.role);
+async function cloudStaffAction(path,method,body){
+ const id=activeCompanyId;
+ let res;
+ try{res=await cloudHttp('/companies/'+encodeURIComponent(id)+'/actions',{method:'POST',body:{path,method,body,today:isoToday()}})}
+ catch(err){
+  if(err.status===401){
+   cloudForgetConnection();cloudModeActive=false;cloudSession=null;sessionUser=null;
+   try{window.dispatchEvent(new CustomEvent('aartha-cloud-signed-out'))}catch(e){}
+   throw new Error('Your AARTHA Cloud session has expired. Please sign in again.');
+  }
+  // A server from before staff actions: save the older way until it is updated.
+  if(err.status===404&&err.message==='Not found.')return NO_STAFF_ACTIONS;
+  throw err;
+ }
+ cloudApplyCompany(res.company);announceChange();
+ return res.result;
+}
+// ---- Used by the AARTHA Cloud server only ----
+function serverOpen({company,data,account,access}){
+ cloudModeActive=true;activeCompanyId=company.id;
+ cloudSession={account:{...account,access:access?{[company.id]:access}:null},licenseState:'active',companies:[company]};
+ setState(data);migrateState();cloudSanitizeState();sessionUser=cloudAccountUser();
+ if(isAdminRole(sessionUser.role))throw new Error('Only for staff accounts.');
+}
+function serverView(input){
+ serverOpen(input);
+ const d=limitToAccess(Object.fromEntries(tables.map(t=>[t,state[t]||[]])));
+ delete d.recent_sales;delete d.recent_purchases;
+ return {schema:state.schema,version:state.version,revision:state.revision,created_at:state.created_at,updated_at:state.updated_at,company:state.company,access_control:state.access_control,...d};
+}
+async function serverAction(input,{path,method,body}){
+ serverOpen(input);
+ if(!moduleForApi(path,body))throw new Error('Owner or Admin access is required.');
+ const result=await dispatchApi(path,method,body);
+ return {result,data:state,saved:!!SERVER.saved};
+}
 async function cloudPersist(){
  if(!cloudModeActive||!cloudSession)throw new Error('Please sign in to your AARTHA Cloud workspace.');
  if((cloudSession.licenseState||'active')!=='active')throw new Error('The Business Suite license is '+cloudSession.licenseState+'. Cloud data is read-only until the license is active again.');
@@ -743,7 +791,7 @@ async function cloudDispatch(path,method='GET',body=null){
  if(path==='/api/cloud/refresh'&&post)return {handled:true,result:await cloudRefresh()};
  if(cloudModeActive&&((path==='/api/access-control'&&get)||(path==='/api/users'&&post)||(/^\/api\/users\/[\w-]+$/.test(path)&&method==='PATCH')))return {handled:true,result:await cloudTeam(path,method,body)};
  if(path==='/api/complete-reset'&&post)throw new Error('Complete Reset is not available for AARTHA Cloud workspaces. Use Clear Data / Fresh Start instead.');
- if(path==='/api/backup-now'&&post){await persist();return {handled:true,result:{ok:true,file:cloudFolderLabel()}}};
+ if(path==='/api/backup-now'&&post){if(!cloudStaff())await persist();return {handled:true,result:{ok:true,file:cloudFolderLabel()}}};
  if(path==='/api/status'&&get)return {handled:true,result:cloudStatusPayload()};
  if(path==='/api/bootstrap'&&get)return {handled:true,result:cloudBootstrapPayload()};
  if(path==='/api/setup'&&post)throw new Error('Cloud workspaces are created with an AARTHA Cloud access code. Choose "Set up Cloud workspace" on the sign-in screen.');
@@ -1609,6 +1657,7 @@ async function dispatchApi(path,method='GET',body=null){
   if(cloud.handled)return cloud.result;
   if(!cloudModeActive||!cloudSession)throw new Error('Please sign in to your AARTHA Cloud workspace.');
   if((cloudSession.licenseState||'active')!=='active'&&method!=='GET')throw new Error('The Business Suite license is '+cloudSession.licenseState+'. Cloud data is read-only until the license is active again.');
+  if(method!=='GET'&&cloudStaff()){const result=await cloudStaffAction(path,method,body||{});if(result!==NO_STAFF_ACTIONS)return result}
  }
  if(path==='/api/cloud/move-plan'&&method==='GET')return await cloudMovePlan();
  if(path==='/api/cloud/move'&&method==='POST')return await cloudMove(body);
@@ -1661,7 +1710,7 @@ if(method==='GET'&&path==='/api/companies'){if(!sessionUser)throw new Error('Ple
 if(method==='DELETE'&&path==='/api/companies')return deleteInactiveCompany(body);
 if(method==='POST'&&path==='/api/companies/switch'){if(!sessionUser)throw new Error('Please sign in.');const result=await switchCompanyRecord(body.company_id);return result}
 if(method==='POST'&&path==='/api/companies'){if(!sessionUser||!isAdminRole(sessionUser.role))throw new Error('Administrator login required to create a company.');const name=String(body.name||'').trim();if(!name)throw new Error('Enter the new company name.');if(companyRegistry.some(x=>String(x.name||'').trim().toLowerCase()===name.toLowerCase()))throw new Error('A company with this name already exists.');await persist();const id='company-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6),file='AARTHA_COMPANY_'+id.replace(/[^a-z0-9_-]/gi,'_')+'.json',users=structuredClone(state.users||[]),loginName=sessionUser.username;setState(fresh());state.users=users;state.company={id:1,name,gstin:String(body.gstin||''),phone:String(body.phone||''),email:String(body.email||''),address:String(body.address||''),state:String(body.state||''),currency:'INR'};companyRegistry.push({id,name,data_file:file,created_at:now()});activeCompanyId=id;activeDataFileName=file;sessionUser=state.users.find(x=>x.username===loginName)||state.users.find(x=>isAdminRole(x.role))||null;if(!sessionUser)throw new Error('Administrator login could not be copied to the new company.');sessionStorage.setItem('aartha-session',String(sessionUser.id));await put('activeCompanyId',activeCompanyId);await persist();return {ok:true,company:state.company,active_company_id:activeCompanyId}}
-if(method==='POST'&&path==='/api/company'){state.company={...(state.company||{}),...body,id:1};await persist();return {ok:true}}
+if(method==='POST'&&path==='/api/company'){requireAdminAccess();state.company={...(state.company||{}),...body,id:1};await persist();return {ok:true}}
 if(method==='POST'&&path==='/api/accounts'){const id=addAccount(body);await persist();return {id}}
 if(method==='POST'&&path==='/api/vouchers/manual'){const r=manualVoucher(body);await persist();return r}
 if(method==='GET'&&path==='/api/reports/trial-balance')return ledgerTrialBalance();
@@ -1889,7 +1938,7 @@ async function trimRecoverySnapshots(db,keep){
 }
 async function getRecoverySnapshotRecords(){const db=await openRecoveryVault();return new Promise((resolve,reject)=>{const tx=db.transaction('snapshots','readonly'),rq=tx.objectStore('snapshots').getAll();rq.onsuccess=()=>resolve((rq.result||[]).sort((a,b)=>b.id-a.id));rq.onerror=()=>reject(rq.error)})}
 async function restoreRecoverySnapshot(id){if(cloudRequested())throw new Error('Local recovery points are not used for AARTHA Cloud workspaces. Create a manual backup instead.');const all=await getRecoverySnapshotRecords(),rec=all.find(x=>Number(x.id)===Number(id));if(!rec)throw new Error('Recovery point not found.');await saveRecoverySnapshot('before-restore',true);const parsed=await parseBackupBytes(new Uint8Array(await rec.data.arrayBuffer()));const previousUser=Number(sessionUser?.id||sessionStorage.getItem('aartha-session')||0);setState(parsed);migrateState();await persist();sessionUser=state.users.find(x=>Number(x.id)===previousUser&&x.active!==0)||null;return {ok:true,created_at:rec.created_at,company:state.company?.name||''}}
-let ready=load().catch(e=>{console.error(e);throw e});
+let ready=SERVER?Promise.resolve():load().catch(e=>{console.error(e);throw e});
 async function installDesktopUpdate(version){
  if(!sessionUser||!isAdminRole(sessionUser.role)||!dirHandle)throw Error('An administrator and a connected data folder are required.');
  return navigator.locks.request('aartha-workspace-write-lock',async()=>{
@@ -1897,5 +1946,6 @@ async function installDesktopUpdate(version){
  return window.desktop.updates.install(version,{name:activeDataFileName,hash:Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')})
  })
 }
-window.AARTHA_DB={api,installDesktopUpdate,effectiveAccess,accessRoles:Object.freeze([...ACCESS_ROLES]),accessActions:Object.freeze([...ACCESS_ACTIONS]),backupDownload,backupBlob,parseBackupBytes,csvExport,createBackupFile,restoreFromBase64,chooseFolder,previewTallyFile,commitTallyImport,exportTallyMasters,exportTallyVouchers,ledgerTrialBalance,gstSummary,getState:()=>state,folderLabel,refresh:refreshFromStorage,clientId,investmentAccruedInterest,saveRecoverySnapshot,getRecoverySnapshots,restoreRecoverySnapshot,writeAutomaticBackupToFolder,createLicenseRequest,isCloudMode:cloudRequested,movedToCloud,enterMovedCloud,isCloudActive:()=>cloudModeActive,cloudStatus:cloudPublicState,cloudLogin,cloudSetup,cloudLogout,cloudRefresh,useCloudMode,useLocalMode,cloudOrigin:cloudOriginLabel,cloudCompanies:cloudCompanyMeta};
+if(SERVER)window.AARTHA_DB={serverView,serverAction};
+else window.AARTHA_DB={api,installDesktopUpdate,effectiveAccess,accessRoles:Object.freeze([...ACCESS_ROLES]),accessActions:Object.freeze([...ACCESS_ACTIONS]),backupDownload,backupBlob,parseBackupBytes,csvExport,createBackupFile,restoreFromBase64,chooseFolder,previewTallyFile,commitTallyImport,exportTallyMasters,exportTallyVouchers,ledgerTrialBalance,gstSummary,getState:()=>state,folderLabel,refresh:refreshFromStorage,clientId,investmentAccruedInterest,saveRecoverySnapshot,getRecoverySnapshots,restoreRecoverySnapshot,writeAutomaticBackupToFolder,createLicenseRequest,isCloudMode:cloudRequested,movedToCloud,enterMovedCloud,isCloudActive:()=>cloudModeActive,cloudStatus:cloudPublicState,cloudLogin,cloudSetup,cloudLogout,cloudRefresh,useCloudMode,useLocalMode,cloudOrigin:cloudOriginLabel,cloudCompanies:cloudCompanyMeta};
 })();
