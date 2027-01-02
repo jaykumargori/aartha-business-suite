@@ -2,6 +2,8 @@
 // Maintains a signed lease outside company workspaces, verifies it with the
 // AARTHA Cloud P-256 public key, tracks server time and offline grace, and
 // ensures only non-company metadata is sent to the license service.
+// Without an activation or a running trial, the app can only be viewed. The
+// server keeps the trial dates per computer, so local files cannot restart it.
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -12,6 +14,7 @@ const DEFAULT_PUBLIC_KEY_SPKI =
   "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1HkKIbQD8ZKtTI94XWFT5Vl+/eGtQVEgStbwZVWIa1Ih3y2IQrAjFagepGG90SO0Oi5T4Fv7XBKiY4UYY1csoQ==";
 const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
 const SYNC_INTERVAL_MS = 30 * 60 * 1000;
+const TRIAL_RETRY_MS = 30 * 1000;
 const STATE_FILE = "aartha-cloud-license.json";
 const STATE_SCHEMA = "aartha-cloud-license-state";
 const SEALED_STATE_SCHEMA = "aartha-cloud-license-sealed";
@@ -87,6 +90,24 @@ function maxIso(...values) {
 function safeStateDir(dir) {
   if (typeof dir !== "string" || !dir.trim()) throw Error("License state directory is required");
   return path.resolve(dir);
+}
+
+// The operating system's own ID for this computer. It survives reinstalling the
+// app. Only a hash of it ever leaves the computer.
+function readDeviceId(platform = process.platform) {
+  const { execFileSync } = require("node:child_process");
+  const run = (file, args) => execFileSync(file, args, { encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    if (platform === "darwin")
+      return run("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"]).match(/"IOPlatformUUID" = "([^"]+)"/)?.[1] || null;
+    if (platform === "win32") {
+      const reg = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe");
+      return run(reg, ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid", "/reg:64"]).match(/MachineGuid\s+REG_SZ\s+(\S+)/)?.[1] || null;
+    }
+    return fs.readFileSync("/etc/machine-id", "utf8").trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 function aesSealerFromKey(key) {
@@ -189,6 +210,13 @@ function createCloudLicenseManager(options = {}) {
   const os = String(options.os || process.platform || "");
   const arch = String(options.arch || process.arch || "");
   const metadata = cleanMetadata(options.metadata || {});
+  const deviceHash = options.deviceId
+    ? crypto.createHash("sha256").update(`aartha|${product}|${String(options.deviceId).toLowerCase()}`).digest("hex")
+    : "";
+  // Business Suite first checks for an older signed key, so it asks by itself.
+  const autoTrial = options.autoTrial !== false;
+  let trialRequest = null;
+  let trialFailedAt = -Infinity;
   let state = null;
   let markerData = null;
 
@@ -292,8 +320,7 @@ function createCloudLicenseManager(options = {}) {
 
   function saveMarker() {
     if (!sealer || !markerFile || !state || state.integrity_lock) return;
-    // A guard marker exists only after this installation has actually enrolled.
-    // Fresh un-enrolled installs keep their legacy offline behavior.
+    // A guard marker exists only once this installation has an activation or trial.
     if (!state.device_token && !state.lease) return;
     const anchor = stateAnchorIso(state);
     const next = {
@@ -437,10 +464,12 @@ function createCloudLicenseManager(options = {}) {
     const s = load();
     return {
       enrolled: false,
-      locked: false,
-      state: "unlicensed",
-      label: "Not activated",
-      reason: "Enter the activation code issued by your AARTHA administrator to connect this installation.",
+      locked: true,
+      state: s.trial_ended ? "trial-expired" : "unlicensed",
+      label: s.trial_ended ? "Trial ended" : "Not activated",
+      reason: s.trial_ended
+        ? "The free trial on this computer has ended. Enter the activation code issued by AARTHA to continue."
+        : "Connect to the internet to start the free trial, or enter the activation code issued by AARTHA.",
       installation_id: s.installation_id,
       product,
       app_version: appVersion,
@@ -512,7 +541,8 @@ function createCloudLicenseManager(options = {}) {
         String(s.access_revoked || "This installation is no longer authorized by the license server."),
       );
     }
-    if (!s.lease || !s.device_token) {
+    const trial = s.lease?.payload?.plan_type === "trial";
+    if (!s.lease || (!s.device_token && !trial)) {
       return lockedStatus("invalid", "License invalid", "Stored license information is incomplete. Sync or re-activate the installation.");
     }
     const envelope = s.lease;
@@ -545,6 +575,9 @@ function createCloudLicenseManager(options = {}) {
     }
     const expiresMs = payload.expires_at ? Date.parse(payload.expires_at) : NaN;
     if (Number.isFinite(expiresMs) && now > expiresMs) {
+      if (trial) {
+        return lockedStatus("trial-expired", "Trial ended", "Your free trial has ended. Enter the activation code issued by AARTHA to continue.", { enrolled: false });
+      }
       return lockedStatus("expired", "License expired", "This license has expired. Your data remains available for viewing, backup and export.");
     }
     const validUntilMs = payload.valid_until ? Date.parse(payload.valid_until) : NaN;
@@ -560,7 +593,9 @@ function createCloudLicenseManager(options = {}) {
       : null;
     const plan = String(payload.plan_type || "");
     let label = "License active";
-    if (plan === "demo") {
+    if (trial) {
+      label = `Free trial · ${daysRemaining} day${daysRemaining === 1 ? "" : "s"} remaining`;
+    } else if (plan === "demo") {
       label = daysRemaining === null
         ? "Demo license"
         : `Demo license · ${daysRemaining} day${daysRemaining === 1 ? "" : "s"} remaining`;
@@ -570,9 +605,9 @@ function createCloudLicenseManager(options = {}) {
       label = "Enterprise license";
     }
     return {
-      enrolled: true,
+      enrolled: !trial,
       locked: false,
-      state: "active",
+      state: trial ? "trial" : "active",
       label,
       reason: "",
       installation_id: s.installation_id,
@@ -620,6 +655,7 @@ function createCloudLicenseManager(options = {}) {
       edition,
       metadata,
       local_config: config,
+      ...(deviceHash ? { device_hash: deviceHash } : {}),
     };
     if (extra.from_version) body.from_version = String(extra.from_version).slice(0, 40);
     if (extra.to_version) body.to_version = String(extra.to_version).slice(0, 40);
@@ -659,6 +695,7 @@ function createCloudLicenseManager(options = {}) {
           edition,
           metadata,
           local_config: config,
+          ...(deviceHash ? { device_hash: deviceHash } : {}),
         }),
         signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
       });
@@ -683,6 +720,7 @@ function createCloudLicenseManager(options = {}) {
     s.last_sync_event = "enroll";
     s.last_app_version = appVersion;
     s.access_revoked = null;
+    s.trial_ended = false;
     s.clock_suspected = false;
     delete s.integrity_lock;
     s.last_error = null;
@@ -690,11 +728,65 @@ function createCloudLicenseManager(options = {}) {
     return { ok: true, status: getStatus() };
   }
 
+  // Starts the free trial of this computer, or picks up the one already running.
+  function startTrial() {
+    trialRequest ||= requestTrial().finally(() => {
+      trialRequest = null;
+    });
+    return trialRequest;
+  }
+
+  async function requestTrial() {
+    const s = load();
+    const done = (ok, error) => {
+      s.last_error = error || null;
+      saveState();
+      return { ok, ...(error ? { error } : {}), status: getStatus() };
+    };
+    if (s.integrity_lock || s.device_token || s.lease) return { ok: false, skipped: true, status: getStatus() };
+    if (!deviceHash) return done(false, "A free trial is not available on this computer. Enter an activation code.");
+    let response;
+    try {
+      response = await fetchImpl(`${apiBase}/trial`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product, installation_id: s.installation_id, device_hash: deviceHash, app_version: appVersion, platform, os, arch, edition }),
+        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+      });
+    } catch {
+      trialFailedAt = Number(nowFn());
+      return done(false, "Connect to the internet once to start the free trial, or enter an activation code.");
+    }
+    const body = await readJson(response);
+    // An activation code may have been entered while the server was answering.
+    if (s.device_token) return { ok: true, status: getStatus() };
+    if (!response.ok || !body.lease) {
+      trialFailedAt = Number(nowFn());
+      if (body.trial_ended) s.trial_ended = true;
+      return done(false, body.error || `The free trial could not be started (${response.status}).`);
+    }
+    s.lease = body.lease;
+    s.server_time_anchor = maxIso(s.server_time_anchor, body.server_time);
+    s.last_seen_local_time = Math.max(Number(s.last_seen_local_time) || 0, Number(nowFn()));
+    s.trial_ended = false;
+    return done(true);
+  }
+
+  // Status before a change is saved. Gives a new computer the chance to start
+  // its trial first, without asking again on every click while offline.
+  async function ready() {
+    const status = getStatus();
+    if (!autoTrial || status.state !== "unlicensed" || Number(nowFn()) - trialFailedAt < TRIAL_RETRY_MS) return status;
+    await startTrial();
+    return getStatus();
+  }
+
   async function sync(event = "sync", extra = {}) {
     const s = load();
     if (s.integrity_lock) {
       return { ok: false, error: s.integrity_lock.reason || "License state must be re-activated.", status: getStatus() };
     }
+    if (!s.device_token && autoTrial && !s.lease) return startTrial();
     if (!s.device_token) {
       return {
         ok: false,
@@ -749,13 +841,16 @@ function createCloudLicenseManager(options = {}) {
 
   async function syncOnStartup() {
     const s = load();
-    if (!s.device_token) return { ok: false, skipped: true, status: getStatus() };
+    if (!s.device_token && !autoTrial) return { ok: false, skipped: true, status: getStatus() };
     return sync("startup", {});
   }
 
   async function syncIfDue(intervalMs = SYNC_INTERVAL_MS) {
     const s = load();
-    if (!s.device_token) return { ok: false, skipped: true, status: getStatus() };
+    if (!s.device_token) {
+      if (!autoTrial || s.lease || s.trial_ended) return { ok: false, skipped: true, status: getStatus() };
+      return startTrial();
+    }
     const last = s.last_sync_at ? Date.parse(s.last_sync_at) : NaN;
     if (Number.isFinite(last) && Number(nowFn()) - last < intervalMs) {
       return { ok: false, skipped: true, status: getStatus() };
@@ -780,6 +875,8 @@ function createCloudLicenseManager(options = {}) {
     getStatus,
     setLocalConfig,
     enroll,
+    startTrial,
+    ready,
     sync,
     syncOnStartup,
     syncIfDue,
@@ -789,6 +886,7 @@ function createCloudLicenseManager(options = {}) {
 module.exports = {
   createCloudLicenseManager,
   createLicenseStateSealer,
+  readDeviceId,
   DEFAULT_API_BASE,
   DEFAULT_KEY_ID,
   DEFAULT_PUBLIC_KEY_SPKI,
