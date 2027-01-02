@@ -349,3 +349,47 @@
 
 /* Menu items of modules the signed-in person may not open. */
 .nav-item[hidden],.nav-label[hidden]{display:none}
+
+/* Premium month-wise attendance register */
+.att-page{max-width:100%;color:var(--ink)}
+.att-top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 20px}
+.att-top h1{font-size:24px;line-height:1.2;margin:3px 0 4px;letter-spacing:-.45px}
+.att-top p,.att-register-head p{margin:0;color:var(--muted,#718096);font-size:12px}
+.att-eyebrow{font-size:10px;font-weight:750;letter-spacing:1.25px;color:#718096}
+.att-actions{display:flex;gap:8px;flex-wrap:wrap}
+.att-month-list{display:grid;gap:0;border-top:1px solid var(--line,#e4e9f0);margin-bottom:18px}
+.att-month{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 13px;border:0;border-bottom:1px solid var(--line,#e4e9f0);background:transparent;color:var(--ink);font:600 13px inherit;text-align:left;cursor:pointer}
+.att-month:hover{background:rgba(100,116,139,.045)}
+.att-month.active{background:#f7f9fc;color:#183b63}
+.att-month-meta{display:flex;align-items:center;gap:12px;color:#8491a2;font-size:10px;font-weight:500}
+.att-month-meta b{font-size:16px;color:#52657d}
+.att-register{background:var(--card,#fff);border:1px solid var(--line,#e4e9f0);border-radius:12px;overflow:hidden}
+.att-register-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border-bottom:1px solid var(--line,#e4e9f0)}
+.att-register-head h2{font-size:16px;margin:0 0 4px;letter-spacing:-.2px}
+.att-register-head p span{padding:0 4px;color:#b2bbc7}
+.att-table-wrap{width:100%;overflow:auto;max-height:calc(100vh - 340px)}
+.att-table{border-collapse:separate;border-spacing:0;min-width:max-content;width:100%;font-size:11px}
+.att-table th,.att-table td{height:43px;padding:4px 3px;text-align:center;border-bottom:1px solid #edf0f4;border-right:1px solid #f0f2f5;white-space:nowrap}
+.att-table thead th{position:sticky;top:0;z-index:3;background:#f7f9fc;color:#526174;font-weight:700}
+.att-table .att-employee{position:sticky;left:0;z-index:2;min-width:145px;width:145px;text-align:left;padding-left:15px;background:#fff;color:#26384d;font-size:11px}
+.att-table thead .att-employee{z-index:5;background:#f7f9fc}
+.att-date-head{min-width:39px;width:39px}
+.att-date-head span{display:block;font-size:11px;color:#34445a}
+.att-date-head small{display:block;margin-top:2px;font-size:9px;color:#98a3b1;font-weight:500}
+.att-table .att-cell{min-width:39px;width:39px;padding:3px 2px}
+.att-status{appearance:none;display:inline-flex;align-items:center;justify-content:center;width:29px;height:26px;padding:0;border:1px solid transparent;border-radius:6px;background:#f4f6f8;color:#718096;font:700 10px inherit;text-align:center;text-align-last:center;cursor:pointer;outline:none}
+.att-status:focus{border-color:#7896b8;box-shadow:0 0 0 2px rgba(65,113,163,.12)}
+.att-status.present{background:#e8f4ed;color:#237449}
+.att-status.absent{background:#fbeceb;color:#b34b45}
+.att-status.half{background:#fff3df;color:#a66a19}
+.att-status.holiday{background:#eaf0fa;color:#496b9e;width:34px}
+.att-status.weekly-off{background:#f0f1f3;color:#77818e;width:34px}
+.att-total-head,.att-total{min-width:37px;background:#fafbfd;font-variant-numeric:tabular-nums}
+.att-legend{display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:12px 16px;color:#64748b;font-size:10px}
+.att-legend span{display:inline-flex;align-items:center;gap:5px}
+.att-legend i{display:inline-block;width:7px;height:7px;border-radius:50%}
+.att-legend i.p{background:#3c9b68}.att-legend i.a{background:#d96b64}.att-legend i.h{background:#d99a36}.att-legend i.hol{background:#6889bd}.att-legend i.wo{background:#9aa3ae}
+.att-legend small{margin-left:auto;color:#8994a2;font-size:10px}
+.att-empty{padding:32px 18px;text-align:center;color:#8793a2;font-size:13px}
+@media(max-width:760px){.att-top{align-items:flex-start;flex-direction:column}.att-actions{width:100%}.att-register-head{padding:12px}.att-table-wrap{max-height:none}.att-table .att-employee{min-width:112px;width:112px;padding-left:10px}.att-legend small{width:100%;margin-left:0}}
+@media print{.att-top,.att-month-list,.att-register-head .btn,.att-legend{display:none!important}.att-register{border:0}.att-table-wrap{overflow:visible;max-height:none}.att-table{font-size:8px}.att-table th,.att-table td{height:22px;padding:2px}.att-table .att-employee{position:static;min-width:90px;width:90px}}
